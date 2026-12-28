@@ -33,7 +33,7 @@ from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel
 
 import browser_capture
-from browser_session import BrowserSessionError, browser_label, open_login_window
+from browser_session import BrowserSessionError, browser_label, last_login_process, open_login_window
 from ai_alignment import AIAlignmentError, align_job_timing
 from editing import rebuild_after_edit
 from jobs import JobManager
@@ -62,7 +62,7 @@ from settings import (
     update_settings,
 )
 
-APP_VERSION = "0.1.0"
+APP_VERSION = "0.1.1"
 app = FastAPI(title="汉化工坊", version=APP_VERSION, docs_url="/api/docs", redoc_url=None)
 manager = JobManager()
 
@@ -259,12 +259,21 @@ def browser_login() -> dict:
     except BrowserSessionError as exc:
         raise HTTPException(status_code=400, detail=str(exc)) from exc
     settings = update_settings({"cookies_mode": "managed"})
+    capture_state = browser_capture.watch_managed_login(
+        info["browser"], process=last_login_process()
+    )
     return {
         "browser": info["browser"],
         "label": info["label"],
         "url": info["url"],
         "settings": public_settings(settings),
+        "capture": capture_state,
     }
+
+
+@app.get("/api/browser-login/status")
+def browser_login_status() -> dict:
+    return browser_capture.managed_status()
 
 
 def _safe_display_name(filename: str) -> str:

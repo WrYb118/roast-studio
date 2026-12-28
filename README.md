@@ -20,7 +20,7 @@
 
 不需要安装 Python：
 
-1. 打开 [GitHub Releases](https://github.com/WrYb118/roast-studio/releases/latest)，下载 `HanhuaStudio-Windows-x64-v0.1.0.zip`。
+1. 打开 [GitHub Releases](https://github.com/WrYb118/roast-studio/releases/latest)，下载 `HanhuaStudio-Windows-x64-v0.1.1.zip`。
 2. 完整解压。
 3. 双击 `汉化工坊.exe`，程序会自动打开本地工作台。
 4. 首次使用时在右上角设置里填写自己的模型 API。
@@ -44,7 +44,7 @@ python -m pip install -r requirements-build.txt
 python packaging/build_windows.py
 ```
 
-产物位于 `dist/HanhuaStudio-Windows-x64-v0.1.0.zip`。打包脚本会下载官方 Node.js 运行时、构建 PyInstaller onedir、复制许可证/说明文件并生成 SHA256 校验文件。构建产物不提交到 Git。
+产物位于 `dist/HanhuaStudio-Windows-x64-v0.1.1.zip`。打包脚本会下载官方 Node.js 运行时、构建 PyInstaller onedir、复制许可证/说明文件并生成 SHA256 校验文件。构建产物不提交到 Git。
 
 进入页面后：
 
@@ -99,7 +99,7 @@ python packaging/build_windows.py
   - 导出字幕：纯译文 SRT、双语 SRT、VTT、ASS、双语 ASS，以及打包 ZIP；ASS 的 PlayRes 与视频分辨率一致，样式跟随字幕样式面板。
   - 导出视频：中文硬字幕 MP4、中文+原文双语硬字幕 MP4；样式改动或译文人工修改会清除旧的视频缓存，重新导出时按最新内容渲染。
 - 模型设置：支持 OpenAI、DeepSeek、通义千问（兼容模式）和任意自定义 OpenAI 兼容接口。
-- 登录状态：可从当前 Chrome 读取已登录 cookies（关闭 Chrome 后自动完成并重开页面，无需重新登录），也可用独立登录窗口或导入 cookies.txt；抓到的 cookies 保存在本机 `data/cookies.txt`，之后的任务直接复用。
+- 登录状态：旧版浏览器可以从当前 Chrome/Edge 读取已登录 cookies（关闭浏览器后自动完成并重开页面）；新版 Chromium 可能启用应用绑定 Cookie 加密，直接读取会被系统拒绝。遇到这种情况请用“打开登录窗口”登录一次：关闭该窗口后应用会自动把登录状态保存到 `data/cookies.txt`。也可直接导入 cookies.txt。
 - API Key 只保存在本机 `data/settings.json`，页面只会拿到打码提示；也可以用环境变量提供。
 
 ## 配置真实 API
@@ -115,7 +115,7 @@ python packaging/build_windows.py
 | 校对 Base URL / API Key | 可选。填不同厂家的 OpenAI 兼容接口，让翻译和校对使用不同 API；留空则复用翻译 API。修改校对 Base URL 后如果 Key 留空，会清除旧独立 Key |
 | 校对模型 | 可选，留空时使用翻译模型；建议填一个更强/不同系列的模型，独立性更好 |
 | 云端 ASR 模型 | 本地 Whisper 识别失败时的兜底，调用 `/audio/transcriptions`，默认 `whisper-1`。配置 DeepSeek 这类聊天接口时通常用不到（也不会被调用，除非本地识别失败） |
-| 视频网站登录（Cookies） | 可选：“读取当前 Chrome 登录”（免重新登录）、“打开登录窗口”、或“导入 cookies.txt”。都无需填写文件路径 |
+| 视频网站登录（Cookies） | 可选：“读取当前浏览器登录”（旧版浏览器）、“打开登录窗口”（新版浏览器推荐，关闭窗口自动保存）、或“导入 cookies.txt”。都无需填写文件路径 |
 
 ![Cookies 设置](docs/settings-cookies.png)
 
@@ -143,15 +143,15 @@ python app.py
 - 本地视频里有文本字幕轨时会直接使用；图像字幕轨（PGS / DVD 字幕等）无法转成文本，会自动改为本地语音识别。画面里烧死的硬字幕目前仍不做 OCR。
 - 导入的本地视频保存在 `data/uploads/`，模型缓存在 `data/models/`，两者都在 `.gitignore` 里；翻译/校对时只把提取出的文本发送给模型 API，视频和音频文件留在本机（本地 Whisper 在无字幕时也不需要上传音频）。
 - YouTube 等站点触发登录或机器人校验时，设置里有几种简化方式，均不用填文件路径：
-  1. **读取当前浏览器登录（推荐，免重新登录）**：在设置里点“读取当前 Chrome 登录（无需重新登录）”，会弹出“请现在关闭 Chrome”。完全关闭所有 Chrome 窗口（如果托盘里还有后台图标，也右键退出）后，应用会在后台读取当前 Chrome 的登录 cookies，保存到 `data/cookies.txt`，然后自动重新打开 Chrome 回到工作台。之后运行任务直接使用已保存的 cookies，无需再次登录，整个流程不再锁定 Chrome。
-     - 这里读取的是你当前正在用的 Chrome profile，不是新开 profile；登录状态、书签和历史不会改变。
-     - 读取只发生一次；后续任务使用 `data/cookies.txt`，所以 Chrome 可以照常开着。
+  1. **读取当前浏览器登录（旧版浏览器）**：在设置里点“读取当前 Chrome / Edge 登录（无需重新登录）”，会弹出“请现在关闭浏览器”。完全关闭所有窗口（如果托盘里还有后台图标，也右键退出）后，应用会读取当前登录并保存到 `data/cookies.txt`，然后自动重新打开浏览器回到工作台。读取只发生一次；后续任务直接使用 cookies 文件。
+     - 这里读取的是你当前正在用的浏览器 profile，不是新开 profile；登录状态、书签和历史不会改变。
+     - 新版 Edge / Chrome 启用应用绑定加密时会被直接拒绝，并提示改用下面的登录窗口。
      - 点击“先不关了”可以取消读取。
-  2. **打开登录窗口（备选）**：点“打开登录窗口”，应用会启动一个独立的 Edge/Chrome 窗口（`data/browser-profile`）。在这个窗口登录 YouTube，登录成功后关闭它，再运行任务。适合不想重启当前浏览器、或当前浏览器里没有登录的场景。
+  2. **打开登录窗口（新版浏览器推荐）**：点“打开登录窗口”，应用会启动一个独立的 Edge/Chrome 窗口（`data/browser-profile`）。在这个窗口登录 YouTube / Bilibili，登录后关闭它，应用会自动保存 `data/cookies.txt` 并切换到文件模式，无需再次点击“读取当前浏览器登录”。
   3. **导入 cookies.txt（备选）**：点击“导入 cookies.txt”，选择用 Get cookies.txt LOCALLY 导出的 Netscape 格式文件，自动保存到 `data/cookies.txt`。
   - 环境变量仍可使用 `ROAST_COOKIES_MODE=edge/chrome/firefox/managed/file`；网页设置页展示的是上面这种更省事的方式。
 - YouTube 有时只返回 storyboard 图片格式。根因通常是 yt-dlp 没能解开 YouTube 的 JS `n` 挑战。应用会自动寻找本机的 Node.js（包括 DeepSeek Harness 自带的 node.exe，也可用 `ROAST_NODE_PATH` 指定），并把 `--js-runtimes node:<路径>` 传给 yt-dlp；同时安装 `yt-dlp-ejs` 来执行挑战求解。js 运行时日志会直接写进任务日志。
-- 在以上基础上，应用仍会在只取元数据和字幕时忽略格式选择错误（`--ignore-no-formats-error`），并对字幕接口的临时 429 做自动重试；没有字幕、需要下载音频时如果确实拿不到音频格式，会在任务里说明。YouTube 登录校验或限流时稍等几分钟再试，并可用“读取当前 Chrome 登录”刷新 cookies。
+- 在以上基础上，应用仍会在只取元数据和字幕时忽略格式选择错误（`--ignore-no-formats-error`），并对字幕接口的临时 429 做自动重试；没有字幕、需要下载音频时如果确实拿不到音频格式，会在任务里说明。YouTube 登录校验或限流时稍等几分钟再试，并可用“打开登录窗口”登录一次，自动刷新 cookies。
 - 若站点需要额外请求头或代理，目前要在 `yt-dlp` 层面另外处理（例如设置系统代理并自行扩展 `media.py`）。
 
 ## 质量设计

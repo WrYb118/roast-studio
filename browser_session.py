@@ -14,6 +14,12 @@ from pathlib import Path
 from settings import BROWSER_PROFILE_DIR
 
 LOGIN_URL = "https://www.youtube.com/"
+_LAST_LOGIN_PROCESS: subprocess.Popen | None = None
+
+
+def last_login_process() -> subprocess.Popen | None:
+    return _LAST_LOGIN_PROCESS
+
 
 def _browser_candidates() -> list[tuple[str, str, list[str], list[str]]]:
     local = os.environ.get("LOCALAPPDATA", "")
@@ -147,14 +153,16 @@ def open_login_window(url: str = LOGIN_URL) -> dict:
         url,
     ]
     creationflags = getattr(subprocess, "CREATE_NEW_PROCESS_GROUP", 0) if os.name == "nt" else 0
+    global _LAST_LOGIN_PROCESS
     try:
-        subprocess.Popen(
+        process = subprocess.Popen(
             args,
             stdin=subprocess.DEVNULL,
             stdout=subprocess.DEVNULL,
             stderr=subprocess.DEVNULL,
             creationflags=creationflags,
         )
+        _LAST_LOGIN_PROCESS = process
     except OSError as exc:
         raise BrowserSessionError(f"打开 {label} 登录窗口失败：{exc}") from exc
     return {
@@ -162,4 +170,5 @@ def open_login_window(url: str = LOGIN_URL) -> dict:
         "label": label,
         "url": url,
         "profile_dir": str(BROWSER_PROFILE_DIR),
+        "pid": process.pid,
     }

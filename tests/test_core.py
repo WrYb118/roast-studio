@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 import json
+import os
 import sys
 import tempfile
 import threading
@@ -561,6 +562,36 @@ class CookieSettingsTests(unittest.TestCase):
                 self.assertEqual(cleared["cookies_mode"], "none")
                 self.assertFalse(cookie_path.exists())
                 self.assertFalse(settings.public_settings(cleared)["cookies_file_exists"])
+
+    def test_browser_cookie_capture_requires_login_marker(self) -> None:
+        from types import SimpleNamespace
+        from browser_capture import _login_sites
+
+        anonymous = [
+            SimpleNamespace(domain=".youtube.com", name="VISITOR_INFO1_LIVE"),
+            SimpleNamespace(domain=".google.com", name="SID"),
+        ]
+        self.assertEqual(_login_sites(anonymous), [])
+        logged_in = anonymous + [
+            SimpleNamespace(domain=".youtube.com", name="LOGIN_INFO"),
+            SimpleNamespace(domain=".bilibili.com", name="SESSDATA"),
+        ]
+        self.assertEqual(_login_sites(logged_in), ["YouTube", "Bilibili"])
+
+    def test_app_bound_cookie_encryption_is_detected(self) -> None:
+        from unittest.mock import patch
+        from browser_capture import _app_bound_encryption
+
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp) / "Microsoft" / "Edge" / "User Data"
+            root.mkdir(parents=True)
+            (root / "Local State").write_text(
+                json.dumps({"os_crypt": {"app_bound_encrypted_key": "APPB-test"}}),
+                encoding="utf-8",
+            )
+            with patch.dict(os.environ, {"LOCALAPPDATA": tmp}):
+                self.assertTrue(_app_bound_encryption("edge"))
+                self.assertFalse(_app_bound_encryption("chrome"))
 
     def test_json_cookies_are_rejected_with_hint(self) -> None:
         with patch.object(settings, "DATA_DIR", Path(tempfile.gettempdir())), \

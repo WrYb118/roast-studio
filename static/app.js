@@ -1558,7 +1558,7 @@
     }
     captureBrowserRow.hidden = false;
     captureBrowserBtnText.textContent = `读取当前 ${info.label} 登录（无需重新登录）`;
-    captureBrowserNote.textContent = `需完全关闭 ${info.label}；应用会自动保存登录并重开本页。`;
+    captureBrowserNote.textContent = `需完全关闭 ${info.label}；新版浏览器限制读取时，请改用“打开登录窗口”。`;
   }
 
   async function handleCaptureBrowser() {
@@ -1809,6 +1809,7 @@
     setSettingsStatus(note || (settings.api_key_set ? '' : '真实链接需要先配置 API；演示模式随时可用。'));
     settingsModal.hidden = false;
     document.body.classList.add('modal-open');
+    startManagedStatusPolling();
     window.setTimeout(() => {
       (settings.api_key_set ? fields.model : fields.apiKey).focus();
     }, 60);
@@ -1816,6 +1817,7 @@
 
   function closeSettings() {
     closeModelMenus();
+    stopManagedStatusPolling();
     settingsModal.hidden = true;
     if (captureModal.hidden) document.body.classList.remove('modal-open');
     setSettingsStatus('');
@@ -1911,10 +1913,11 @@
       state.settings = data.settings;
       renderApiStatus();
       cookieControls.mode.value = 'managed';
-      refreshCookieControls(
-        `已打开 ${data.label} 登录窗口：登录 YouTube 后关闭那个窗口，再回来运行任务。`,
-        'success',
-      );
+      const message = data.capture?.message
+        || `已打开 ${data.label} 登录窗口：登录 YouTube / Bilibili 后关闭窗口，应用会自动保存登录状态。`;
+      managedStatusSeen = data.capture?.updated_at || '';
+      refreshCookieControls(message, 'success');
+      startManagedStatusPolling();
       toast(`已打开 ${data.label} 登录窗口`, 'success');
     } catch (error) {
       setCookieStatus(error.message, 'error');
@@ -1922,6 +1925,46 @@
     } finally {
       cookieControls.loginBtn.disabled = false;
     }
+  }
+
+  let managedPollTimer = null;
+  let managedStatusSeen = '';
+
+  async function pollManagedLoginStatus() {
+    if (settingsModal.hidden) return;
+    try {
+      const status = await api('/api/browser-login/status');
+      if (!status || !status.updated_at || status.updated_at === managedStatusSeen) return;
+      managedStatusSeen = status.updated_at;
+      if (status.state === 'waiting') {
+        setCookieStatus(status.message || '等待登录窗口关闭…', '');
+      } else if (status.state === 'success') {
+        state.settings = await api('/api/settings');
+        renderApiStatus();
+        cookieControls.mode.value = state.settings.cookies_mode || 'managed';
+        refreshCookieControls(status.message, 'success');
+        toast(status.message || '登录状态已自动保存', 'success');
+        stopManagedStatusPolling();
+      } else if (status.state === 'error') {
+        setCookieStatus(status.message, 'error');
+        toast(status.message, 'error');
+        stopManagedStatusPolling();
+      }
+    } catch (error) {
+      // The settings modal can stay open while the local server restarts.
+    }
+  }
+
+  function startManagedStatusPolling() {
+    if (managedPollTimer) return;
+    pollManagedLoginStatus();
+    managedPollTimer = window.setInterval(pollManagedLoginStatus, 2000);
+  }
+
+  function stopManagedStatusPolling() {
+    if (!managedPollTimer) return;
+    window.clearInterval(managedPollTimer);
+    managedPollTimer = null;
   }
 
   async function handleRemoveCookies() {
