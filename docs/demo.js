@@ -16,7 +16,57 @@
   const fontSizeInput = $('fontSize');
   const bgToggle = $('bgToggle');
   const langSwitch = $('langSwitch');
+  const welcomeView = $('welcomeView');
+  const runView = $('runView');
+  const resultView = $('resultView');
+  const startBtn = $('startBtn');
+  const startBtnText = $('startBtnText');
+  const welcomeStartBtn = $('welcomeStartBtn');
+  const stageList = $('stageList');
+  const stageCount = $('stageCount');
+  const runStage = $('runStage');
+  const runLogs = $('runLogs');
+  const runBar = $('runBar');
+  const runPercent = $('runPercent');
   const MAX_TIME = 120;
+
+  const STAGES = [
+    {
+      label: '解析视频 · 获取原字幕',
+      logs: ['任务开始', '正在解析视频信息和字幕列表…', '发现人工字幕轨：en，正在下载…', '已获取 34 条原字幕，整理为 34 个翻译单元。'],
+      wait: 600,
+    },
+    {
+      label: '理解内容 · 生成风格档案',
+      logs: ['内容理解完成：文化评论 / 历史解说 / 17 个术语', '风格档案：清晰、口语化、有节奏，带一点幽默和反问'],
+      wait: 550,
+    },
+    {
+      label: 'AI 翻译',
+      logs: ['MQM 权重档案：教程 / 科普 / 课程（educational）', '翻译完成：34 段'],
+      wait: 600,
+    },
+    {
+      label: 'MQM 诊断与修复',
+      logs: ['翻译记忆：300 条高质量示例可供诊断 / 修复检索', '审校完成：诊断 2 个问题，定向修复 2 段，只读验收通过 2 条', 'MQM 加权：剩余加权罚分 0.0'],
+      wait: 700,
+    },
+    {
+      label: '对轴与断行',
+      logs: ['对轴完成：39 条字幕（按原字幕切换时间分组，每块 ≤20 字，每行 ≤18 字，最多 2 行）'],
+      wait: 550,
+    },
+    {
+      label: '质量检查',
+      logs: ['人工复核分诊：强制 0 条，建议 0 条（建议上限 2 条）', '质量检查通过：时间轴无重叠 · 无空字幕 · 行宽符合限制'],
+      wait: 550,
+    },
+    {
+      label: '生成导出文件',
+      logs: ['已生成 SRT、双语 SRT、VTT、ASS、双语 ASS 导出文件', '整条流水线完成，可以预览和导出了'],
+      wait: 500,
+    },
+  ];
 
   const state = {
     mode: 'zh',
@@ -27,6 +77,7 @@
     ended: false,
     currentCueId: '',
     raf: 0,
+    running: false,
   };
 
   const html = (value) => String(value ?? '').replace(/[&<>"']/g, (ch) => ({
@@ -38,6 +89,8 @@
     const minutes = Math.floor(value / 60);
     return `${minutes}:${String(Math.floor(value % 60)).padStart(2, '0')}`;
   };
+
+  const sleep = (ms) => new Promise((resolve) => window.setTimeout(resolve, ms));
 
   function setText(id, value) {
     const node = $(id);
@@ -52,7 +105,6 @@
     setText('issueBadge', `${(D.issues || []).length} 项已修复`);
     const qaPassed = Boolean(D.qa && D.qa.passed);
     setText('qaStatus', qaPassed ? '通过' : '需复核');
-    setText('sourceLabel', D.sourceLabel || 'YouTube · 平台字幕');
     setText('modelName', (D.models && D.models.translate) || '—');
     setText('reviewModelName', (D.models && D.models.review) || (D.models && D.models.translate) || '—');
     setText('mqmLabel', (D.mqm && D.mqm.label) || '—');
@@ -110,6 +162,88 @@
     });
   }
 
+  function renderStages() {
+    stageList.innerHTML = STAGES.map((stage, index) => `
+      <li class="stage-item" data-stage="${index}">
+        <span class="stage-number">${index + 1}</span>
+        <span class="stage-label">${html(stage.label)}</span>
+        <span class="stage-check" aria-hidden="true">✓</span>
+      </li>`).join('');
+    stageCount.textContent = `0 / ${STAGES.length}`;
+  }
+
+  function appendLog(line) {
+    const row = document.createElement('div');
+    row.className = 'run-log';
+    row.innerHTML = `<span></span>${html(line)}`;
+    runLogs.appendChild(row);
+    runView.scrollTop = runView.scrollHeight;
+  }
+
+  function resetPlayer() {
+    if (!video) return;
+    video.pause();
+    try { video.currentTime = 0; } catch (error) { /* no-op */ }
+    state.time = 0;
+    state.started = false;
+    state.playing = false;
+    state.ended = false;
+    state.currentCueId = '';
+    if (shell) shell.classList.remove('is-live', 'is-playing');
+    if (poster) poster.hidden = false;
+    if (overlay) {
+      overlay.classList.add('is-placeholder');
+      overlay.innerHTML = '<span>点击播放，字幕会叠加在视频上</span>';
+    }
+    if (playBtn) playBtn.setAttribute('aria-label', '播放');
+    showMessage('');
+    updateTimeUI();
+    highlightRow('');
+  }
+
+  async function runDemo() {
+    if (state.running) return;
+    state.running = true;
+    startBtn.disabled = true;
+    startBtnText.textContent = '模拟运行中…';
+    resetPlayer();
+    welcomeView.hidden = true;
+    resultView.hidden = true;
+    runView.hidden = false;
+    runLogs.innerHTML = '';
+    if (runBar) runBar.style.width = '0%';
+    if (runPercent) runPercent.textContent = '0%';
+    renderStages();
+    const rows = Array.from(stageList.querySelectorAll('[data-stage]'));
+
+    for (let index = 0; index < STAGES.length; index += 1) {
+      if (!state.running) return;
+      const stage = STAGES[index];
+      const row = rows[index];
+      row.classList.add('active');
+      runStage.textContent = stage.label;
+      for (const line of stage.logs) {
+        appendLog(line);
+        await sleep(230);
+      }
+      await sleep(stage.wait);
+      row.classList.remove('active');
+      row.classList.add('done');
+      const done = index + 1;
+      stageCount.textContent = `${done} / ${STAGES.length}`;
+      if (runBar) runBar.style.width = `${Math.round((done / STAGES.length) * 100)}%`;
+      if (runPercent) runPercent.textContent = `${Math.round((done / STAGES.length) * 100)}%`;
+    }
+
+    await sleep(320);
+    runView.hidden = true;
+    resultView.hidden = false;
+    state.running = false;
+    startBtn.disabled = false;
+    startBtnText.textContent = '重新演示';
+    resetPlayer();
+  }
+
   function currentCue() {
     return cues.find((cue) => state.time >= Number(cue.start) && state.time < Number(cue.end));
   }
@@ -143,13 +277,14 @@
   }
 
   function updateTimeUI() {
-    currentTime.textContent = fmt(state.time);
-    seek.value = String(Math.min(MAX_TIME, state.time));
+    if (currentTime) currentTime.textContent = fmt(state.time);
+    if (seek) seek.value = String(Math.min(MAX_TIME, state.time));
   }
 
   function applySubtitleStyle() {
+    if (!overlay) return;
     overlay.style.setProperty('--sub-size', `${state.fontSize}px`);
-    overlay.style.setProperty('--sub-bg', bgToggle.checked ? 'rgba(0,0,0,.58)' : 'transparent');
+    overlay.style.setProperty('--sub-bg', bgToggle && bgToggle.checked ? 'rgba(0,0,0,.58)' : 'transparent');
   }
 
   function showMessage(message) {
@@ -161,15 +296,15 @@
   function hidePoster() {
     if (poster) poster.hidden = true;
     state.started = true;
-    shell.classList.add('is-live');
+    if (shell) shell.classList.add('is-live');
     applySubtitleStyle();
     renderOverlay();
   }
 
   function setPlaying(playing) {
     state.playing = playing;
-    shell.classList.toggle('is-playing', playing);
-    playBtn.setAttribute('aria-label', playing ? '暂停' : '播放');
+    if (shell) shell.classList.toggle('is-playing', playing);
+    if (playBtn) playBtn.setAttribute('aria-label', playing ? '暂停' : '播放');
   }
 
   function startTicker() {
@@ -213,7 +348,7 @@
   }
 
   function togglePlayback() {
-    if (!video) return;
+    if (!video || resultView.hidden) return;
     if (state.ended || state.time >= MAX_TIME - 0.05) {
       state.ended = false;
       video.currentTime = 0;
@@ -267,7 +402,7 @@
     });
     video.addEventListener('ended', syncTime);
     video.addEventListener('error', () => {
-      showMessage('演示片段加载失败。可以点击下方“在 YouTube 打开”查看原视频。');
+      showMessage('演示片段加载失败。可以点击“打开原视频”查看原视频。');
     });
   }
 
@@ -289,6 +424,23 @@
     bgToggle.addEventListener('change', applySubtitleStyle);
   }
 
+  function bindSourceTabs() {
+    const urlTab = $('urlSourceTab');
+    const localTab = $('localSourceTab');
+    if (!urlTab || !localTab) return;
+    const setTab = (which) => {
+      const isUrl = which === 'url';
+      urlTab.classList.toggle('active', isUrl);
+      localTab.classList.toggle('active', !isUrl);
+      urlTab.setAttribute('aria-selected', String(isUrl));
+      localTab.setAttribute('aria-selected', String(!isUrl));
+      $('urlSourcePanel').hidden = !isUrl;
+      $('localSourcePanel').hidden = isUrl;
+    };
+    urlTab.addEventListener('click', () => setTab('url'));
+    localTab.addEventListener('click', () => setTab('local'));
+  }
+
   function initTheme() {
     const button = $('themeBtn');
     const current = document.documentElement.dataset.theme === 'light' ? 'light' : 'dark';
@@ -306,9 +458,13 @@
   renderQA();
   renderIssues();
   renderScript();
+  renderStages();
   bindPlayer();
   bindOptions();
+  bindSourceTabs();
   initTheme();
   applySubtitleStyle();
   updateTimeUI();
+  startBtn.addEventListener('click', runDemo);
+  if (welcomeStartBtn) welcomeStartBtn.addEventListener('click', runDemo);
 })();

@@ -3,12 +3,12 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <meta name="description" content="汉化工坊在线体验版：实际处理 YouTube 视频前 2 分钟，展示双语字幕、翻译与质量检查结果。">
+  <meta name="description" content="汉化工坊在线体验版：点击演示后模拟完整翻译流水线，再展示实际运行的前 2 分钟视频片段。">
   <meta name="theme-color" content="#0c0a09">
   <title>汉化工坊 · 在线体验版</title>
   <script>try{document.documentElement.dataset.theme=window.localStorage.getItem('subtitleTheme')==='light'?'light':'dark';}catch(e){}</script>
   <link rel="icon" href="favicon.ico">
-  <link rel="stylesheet" href="demo.css">
+  <link rel="stylesheet" href="demo.css?v=20261228-demoflow">
 </head>
 <body>
   <header class="topbar">
@@ -32,127 +32,161 @@
     </nav>
   </header>
 
-  <main>
-    <section class="hero">
-      <div class="hero-copy">
-        <div class="eyebrow"><span>ACTUAL TEST</span> · FIRST 2 MINUTES</div>
-        <h1>The Year the 2000s Ended</h1>
-        <p class="hero-meta">
-          <span>NationSquid</span>
-          <span>YouTube</span>
-          <span>02:00 测试片长</span>
-        </p>
-        <p class="hero-lede">
-          下面不是占位样片。我们实际处理了这段视频的前 2 分钟：
-          英语字幕 → 翻译 → 校对 → 对轴 → 质量检查，所有译文与时间轴都来自这次运行。
-        </p>
-        <div class="hero-actions">
-          <a class="btn btn-primary" href="https://www.youtube.com/watch?v=Gm7CT30D7Jw" target="_blank" rel="noreferrer">打开原视频 ↗</a>
-          <a class="text-link" href="#script">查看双语脚本</a>
-        </div>
-      </div>
-      <div class="hero-note">
-        <span class="note-dot"></span>
-        <div>
-          <strong>真实任务结果</strong>
-          <p>任务 <code>6dbab31d2a</code> · 本地工作台 v0.1.0</p>
-        </div>
-      </div>
-    </section>
+  <main class="app-shell">
+    <aside class="sidebar">
+      <section class="card launch-card">
+        <div class="eyebrow"><span class="eyebrow-num">01</span> 新建</div>
+        <h2 class="card-title">把外文视频<br>变成中文字幕。</h2>
+        <p class="card-desc">在线演示会先模拟完整汉化流程，再展示真实运行的前 2 分钟片段。</p>
 
-    <section class="stats" aria-label="处理结果">
-      <article class="stat-card">
-        <span class="stat-label">翻译单元</span>
-        <strong id="unitCount">34</strong>
-        <span class="stat-sub">按原字幕时间分组</span>
-      </article>
-      <article class="stat-card">
-        <span class="stat-label">输出字幕</span>
-        <strong id="cueCount">39</strong>
-        <span class="stat-sub">完成对轴与断行</span>
-      </article>
-      <article class="stat-card">
-        <span class="stat-label">质量检查</span>
-        <strong class="status-ok" id="qaStatus">通过</strong>
-        <span class="stat-sub">无硬错误</span>
-      </article>
-      <article class="stat-card">
-        <span class="stat-label">术语</span>
-        <strong id="glossaryCount">16</strong>
-        <span class="stat-sub">统一译名</span>
-      </article>
-    </section>
+        <div class="source-switch" role="tablist" aria-label="视频来源">
+          <button type="button" class="source-tab active" id="urlSourceTab" role="tab" aria-selected="true">视频链接</button>
+          <button type="button" class="source-tab" id="localSourceTab" role="tab" aria-selected="false">本地视频</button>
+        </div>
 
-    <div class="layout">
-      <aside class="side-col">
-        <section class="side-card task-card">
-          <div class="card-eyebrow">TASK</div>
-          <h2>这次运行</h2>
-          <dl class="meta-list">
-            <div><dt>来源</dt><dd id="sourceLabel">YouTube · 平台英文字幕</dd></div>
-            <div><dt>片长</dt><dd>02:00</dd></div>
-            <div><dt>翻译模型</dt><dd id="modelName">deepseek-chat</dd></div>
-            <div><dt>校对模型</dt><dd id="reviewModelName">deepseek-chat</dd></div>
-            <div><dt>MQM 档案</dt><dd id="mqmLabel">教程/科普/课程</dd></div>
-          </dl>
-          <p class="task-note">
-            当前页面是纯静态站：没有后端、没有 API Key，也不能提交新任务。
-            它只展示这次真实运行的结果。
-          </p>
+        <div id="urlSourcePanel">
+          <div class="input-shell">
+            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M10 13a5 5 0 0 0 7.1.1l2-2A5 5 0 0 0 12 4.1l-1.1 1.1M14 11a5 5 0 0 0-7.1-.1l-2 2A5 5 0 0 0 12 19.9l1.1-1.1"/></svg>
+            <input id="demoUrl" type="url" value="https://www.youtube.com/watch?v=Gm7CT30D7Jw" readonly aria-label="演示视频链接">
+          </div>
+          <div class="field-hint">在线体验版固定演示这个视频的前 2 分钟，不会请求视频站点。</div>
+        </div>
+
+        <div id="localSourcePanel" hidden>
+          <div class="local-note">
+            <strong>在线体验版不接收本地文件</strong>
+            <span>本地视频上传、OCR 和 Whisper 请在 Windows 版中使用。</span>
+          </div>
+        </div>
+
+        <div class="field">
+          <label class="check-row" for="demoQuickMode">
+            <input id="demoQuickMode" type="checkbox" checked disabled>
+            <span>快速模式</span>
+          </label>
+          <div class="field-hint">只读取平台字幕，跳过视频下载、OCR 和语音识别。</div>
+        </div>
+        <div class="field">
+          <label class="check-row" for="demoTwoMin">
+            <input id="demoTwoMin" type="checkbox" checked disabled>
+            <span>只测试前 2 分钟</span>
+          </label>
+          <div class="field-hint">当前演示只包含前 120 秒的内容。</div>
+        </div>
+        <div class="field">
+          <label class="field-label" for="demoStyle">翻译风格</label>
+          <div class="select-shell">
+            <select id="demoStyle" disabled>
+              <option>自动判断视频内容</option>
+            </select>
+            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="m6 9 6 6 6-6"/></svg>
+          </div>
+        </div>
+
+        <button class="btn btn-primary btn-block" id="startBtn" type="button">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="m12 3 1.9 5.1L19 10l-5.1 1.9L12 17l-1.9-5.1L5 10l5.1-1.9L12 3ZM19 15l.8 2.2L22 18l-2.2.8L19 21l-.8-2.2L16 18l2.2-.8L19 15Z" fill="currentColor" stroke="none"/></svg>
+          <span id="startBtnText">开始演示</span>
+          <span class="btn-spark">模拟运行</span>
+        </button>
+        <a class="btn btn-ghost btn-block" href="https://www.youtube.com/watch?v=Gm7CT30D7Jw" target="_blank" rel="noreferrer">
+          <span>打开原视频</span>
+          <span class="btn-hint">YouTube ↗</span>
+        </a>
+
+        <div class="launch-note">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="m12 3 1.9 5.1L19 10l-5.1 1.9L12 17l-1.9-5.1L5 10l5.1-1.9L12 3Z" fill="currentColor" stroke="none"/></svg>
+          <span>点击开始后模拟 7 个处理阶段；真实译文来自已保存的运行结果。</span>
+        </div>
+
+        <div class="api-card">
+          <div class="api-card-head"><span class="status-dot"></span><strong>真实结果已内置</strong></div>
+          <p>不需要 API Key，也不会把文本发送到任何服务器。</p>
+          <a class="text-button" href="https://github.com/WrYb118/roast-studio/releases/latest" target="_blank" rel="noreferrer">下载 Windows 版 <span>→</span></a>
+        </div>
+      </section>
+
+      <section class="card stages-card">
+        <div class="card-head">
+          <div class="eyebrow"><span class="eyebrow-num">02</span> 流水线</div>
+          <span class="mono subtle" id="stageCount">0 / 7</span>
+        </div>
+        <ol class="stage-list" id="stageList"></ol>
+      </section>
+    </aside>
+
+    <section class="workspace">
+      <section class="workspace-view welcome-panel" id="welcomeView">
+        <div class="welcome-copy">
+          <div class="eyebrow"><span class="eyebrow-num">ACTUAL TEST</span> · FIRST 2 MINUTES</div>
+          <h1>The Year the 2000s Ended</h1>
+          <p class="hero-meta"><span>NationSquid</span><span>YouTube</span><span>02:00 测试片长</span></p>
+          <p class="hero-lede">这不是占位样片。点击左侧「开始演示」后，页面会依次模拟解析、翻译、诊断、修复、对轴和质量检查，最后展示实际运行得到的前 2 分钟片段与 39 条字幕。</p>
+          <div class="welcome-points">
+            <span><b>01</b> 模拟 7 阶段流程</span>
+            <span><b>02</b> 展示真实译文</span>
+            <span><b>03</b> 可播放、可导出</span>
+          </div>
+          <div class="welcome-actions">
+            <button class="btn btn-primary btn-small" id="welcomeStartBtn" type="button">开始演示</button>
+            <a class="text-link" href="https://www.youtube.com/watch?v=Gm7CT30D7Jw" target="_blank" rel="noreferrer">在 YouTube 打开原视频 ↗</a>
+          </div>
+        </div>
+        <div class="welcome-media">
+          <img src="assets/poster.jpg" alt="The Year the 2000s Ended 视频封面">
+          <div class="welcome-media-label">前 2 分钟 · 演示片段</div>
+        </div>
+      </section>
+
+      <section class="workspace-view run-panel" id="runView" hidden>
+        <div class="run-head">
+          <div>
+            <div class="card-eyebrow">RUNNING · LOCAL SAMPLE</div>
+            <h2>正在模拟汉化流程</h2>
+          </div>
+          <strong id="runPercent">0%</strong>
+        </div>
+        <div class="run-progress"><div id="runBar"></div></div>
+        <div class="run-stage" id="runStage">准备中…</div>
+        <div class="run-logs" id="runLogs"></div>
+      </section>
+
+      <section class="workspace-view" id="resultView" hidden>
+        <div class="result-head">
+          <div>
+            <div class="eyebrow"><span class="eyebrow-num">ACTUAL RESULT</span> · FIRST 2 MINUTES</div>
+            <h1>The Year the 2000s Ended</h1>
+            <p class="hero-meta"><span>NationSquid</span><span>YouTube</span><span>本地任务 6dbab31d2a</span></p>
+          </div>
+          <div class="result-badges"><span class="demo-badge"><i></i>真实结果</span><span class="pill">前 2 分钟</span></div>
+        </div>
+
+        <section class="stats" aria-label="处理结果">
+          <article class="stat-card">
+            <span class="stat-label">翻译单元</span>
+            <strong id="unitCount">34</strong>
+            <span class="stat-sub">按原字幕时间分组</span>
+          </article>
+          <article class="stat-card">
+            <span class="stat-label">输出字幕</span>
+            <strong id="cueCount">39</strong>
+            <span class="stat-sub">完成对轴与断行</span>
+          </article>
+          <article class="stat-card">
+            <span class="stat-label">质量检查</span>
+            <strong class="status-ok" id="qaStatus">通过</strong>
+            <span class="stat-sub">无硬错误</span>
+          </article>
+          <article class="stat-card">
+            <span class="stat-label">术语</span>
+            <strong id="glossaryCount">16</strong>
+            <span class="stat-sub">统一译名</span>
+          </article>
         </section>
 
-        <section class="side-card preview-options">
-          <div class="card-eyebrow">PREVIEW</div>
-          <h2>字幕预览</h2>
-          <div class="option-group">
-            <span class="option-label">语言</span>
-            <div class="segmented" id="langSwitch">
-              <button type="button" data-mode="zh" class="active">中文</button>
-              <button type="button" data-mode="bilingual">双语</button>
-            </div>
-          </div>
-          <div class="option-group">
-            <label class="option-label" for="fontSize">字号 <span id="fontSizeValue">24 px</span></label>
-            <input id="fontSize" type="range" min="18" max="34" value="24" step="1">
-          </div>
-          <div class="option-group">
-            <label class="check-line" for="bgToggle">
-              <input id="bgToggle" type="checkbox" checked>
-              <span>显示字幕底色</span>
-            </label>
-          </div>
-        </section>
-
-        <details class="side-card fold-card">
-          <summary>
-            <span>术语与实体</span>
-            <span class="summary-badge" id="glossaryBadge">16 项</span>
-          </summary>
-          <div class="glossary-list" id="glossaryList"></div>
-        </details>
-
-        <details class="side-card fold-card" id="qaFold">
-          <summary>
-            <span>质量检查</span>
-            <span class="summary-badge status-badge">通过</span>
-          </summary>
-          <div class="qa-list" id="qaList"></div>
-        </details>
-
-        <details class="side-card fold-card">
-          <summary>
-            <span>诊断记录</span>
-            <span class="summary-badge" id="issueBadge">2 项已修复</span>
-          </summary>
-          <div class="issue-list" id="issueList"></div>
-        </details>
-      </aside>
-
-      <section class="main-col">
         <section class="video-card" aria-label="视频字幕预览">
           <div class="video-heading">
             <div>
-              <span class="card-eyebrow">LIVE PREVIEW · YOUTUBE</span>
+              <span class="card-eyebrow">LIVE PREVIEW · DEMO CLIP</span>
               <h2>前 2 分钟 · 双语字幕预览</h2>
             </div>
             <span class="pill">字幕叠加由页面实时同步</span>
@@ -190,35 +224,89 @@
             <span>前 2 分钟片段用于功能演示，版权归原作者 NationSquid；字幕按最终时间轴同步。</span>
             <a class="text-link" href="https://www.youtube.com/watch?v=Gm7CT30D7Jw" target="_blank" rel="noreferrer">在 YouTube 打开 ↗</a>
           </div>
-        </section>
 
-        <section class="script-card" id="script">
-          <div class="script-heading">
-            <div>
-              <span class="card-eyebrow">BILINGUAL SCRIPT</span>
-              <h2>双语脚本</h2>
+          <div class="preview-options">
+            <div class="option-group">
+              <span class="option-label">语言</span>
+              <div class="segmented" id="langSwitch">
+                <button type="button" data-mode="zh" class="active">中文</button>
+                <button type="button" data-mode="bilingual">双语</button>
+              </div>
             </div>
-            <div class="script-actions">
-              <a class="btn btn-ghost btn-small" href="exports/zh.srt" download>SRT</a>
-              <a class="btn btn-ghost btn-small" href="exports/bilingual.srt" download>双语 SRT</a>
-              <a class="btn btn-ghost btn-small" href="exports/zh.vtt" download>VTT</a>
-              <a class="btn btn-ghost btn-small" href="exports/zh.ass" download>ASS</a>
-              <a class="btn btn-ghost btn-small" href="exports/bilingual.ass" download>双语 ASS</a>
+            <div class="option-group">
+              <label class="option-label" for="fontSize">字号 <span id="fontSizeValue">24 px</span></label>
+              <input id="fontSize" type="range" min="18" max="34" value="24" step="1">
+            </div>
+            <div class="option-group">
+              <label class="check-line" for="bgToggle">
+                <input id="bgToggle" type="checkbox" checked>
+                <span>显示字幕底色</span>
+              </label>
             </div>
           </div>
-          <div class="script-list" id="scriptList" role="list"></div>
         </section>
-      </section>
-    </div>
 
-    <footer class="footer">
-      <span>汉化工坊 · 静态体验版</span>
-      <span>真实结果来自本地任务 <code>6dbab31d2a</code></span>
-      <a class="text-link" href="https://github.com/WrYb118/roast-studio" target="_blank" rel="noreferrer">查看源码 / 下载 Windows 版 ↗</a>
-    </footer>
+        <div class="result-lower">
+          <section class="script-card" id="script">
+            <div class="script-heading">
+              <div>
+                <span class="card-eyebrow">BILINGUAL SCRIPT</span>
+                <h2>双语脚本</h2>
+              </div>
+              <div class="script-actions">
+                <a class="btn btn-ghost btn-small" href="exports/zh.srt" download>SRT</a>
+                <a class="btn btn-ghost btn-small" href="exports/bilingual.srt" download>双语 SRT</a>
+                <a class="btn btn-ghost btn-small" href="exports/zh.vtt" download>VTT</a>
+                <a class="btn btn-ghost btn-small" href="exports/zh.ass" download>ASS</a>
+                <a class="btn btn-ghost btn-small" href="exports/bilingual.ass" download>双语 ASS</a>
+              </div>
+            </div>
+            <div class="script-list" id="scriptList" role="list"></div>
+          </section>
+
+          <aside class="result-rail">
+            <details class="side-card fold-card">
+              <summary>
+                <span>术语与实体</span>
+                <span class="summary-badge" id="glossaryBadge">16 项</span>
+              </summary>
+              <div class="glossary-list" id="glossaryList"></div>
+            </details>
+            <details class="side-card fold-card">
+              <summary>
+                <span>质量检查</span>
+                <span class="summary-badge status-badge">通过</span>
+              </summary>
+              <div class="qa-list" id="qaList"></div>
+            </details>
+            <details class="side-card fold-card">
+              <summary>
+                <span>诊断记录</span>
+                <span class="summary-badge" id="issueBadge">2 项已修复</span>
+              </summary>
+              <div class="issue-list" id="issueList"></div>
+            </details>
+            <div class="side-card result-meta">
+              <div class="card-eyebrow">MODELS</div>
+              <dl class="meta-list">
+                <div><dt>翻译</dt><dd id="modelName">deepseek-chat</dd></div>
+                <div><dt>校对</dt><dd id="reviewModelName">deepseek-chat</dd></div>
+                <div><dt>MQM 档案</dt><dd id="mqmLabel">教程/科普/课程</dd></div>
+              </dl>
+            </div>
+          </aside>
+        </div>
+      </section>
+    </section>
   </main>
 
+  <footer class="footer">
+    <span>汉化工坊 · 在线体验版</span>
+    <span>真实结果来自本地任务 <code>6dbab31d2a</code></span>
+    <a class="text-link" href="https://github.com/WrYb118/roast-studio" target="_blank" rel="noreferrer">查看源码 / 下载 Windows 版 ↗</a>
+  </footer>
+
   <script src="demo-data.js"></script>
-  <script src="demo.js"></script>
+  <script src="demo.js?v=20261228-demoflow"></script>
 </body>
 </html>
