@@ -2,6 +2,10 @@
 
 本地优先的 AI 字幕工作台：把外文视频链接或本地视频变成可直接上传的中文字幕。
 
+**在线体验版：** https://wryb118.github.io/roast-studio/
+
+体验版使用 [这期视频](https://www.youtube.com/watch?v=Gm7CT30D7Jw) 的前 2 分钟实际运行结果，不需要后端或 API Key。
+
 ![汉化工坊工作台](docs/preview-top.png)
 
 首个初版（v0.1）已经能把整条流水线跑完：
