@@ -4,13 +4,25 @@ from __future__ import annotations
 import json
 import os
 import shutil
+import sys
 from pathlib import Path
 
-BASE_DIR = Path(__file__).resolve().parent
+# Resource files live inside the PyInstaller bundle when frozen; user data stays
+# next to the portable executable so it remains writable and easy to back up.
+FROZEN = bool(getattr(sys, "frozen", False))
+RESOURCE_DIR = (
+    Path(getattr(sys, "_MEIPASS", Path(sys.executable).resolve().parent))
+    if FROZEN else Path(__file__).resolve().parent
+)
+BASE_DIR = RESOURCE_DIR
 STATIC_DIR = BASE_DIR / "static"
 SAMPLES_DIR = BASE_DIR / "samples"
+DEFAULT_DATA_DIR = (
+    Path(sys.executable).resolve().parent / "data"
+    if FROZEN else BASE_DIR / "data"
+)
 # ROAST_DATA_DIR keeps tests and portable runs away from the real job history.
-DATA_DIR = Path(os.environ.get("ROAST_DATA_DIR", str(BASE_DIR / "data"))).expanduser()
+DATA_DIR = Path(os.environ.get("ROAST_DATA_DIR", str(DEFAULT_DATA_DIR))).expanduser()
 JOBS_DIR = DATA_DIR / "jobs"
 UPLOADS_DIR = DATA_DIR / "uploads"
 MODELS_DIR = DATA_DIR / "models"

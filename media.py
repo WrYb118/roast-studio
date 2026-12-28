@@ -70,6 +70,14 @@ def find_node_runtime() -> str | None:
         value = os.environ.get(env_name, "").strip().strip('"')
         if value:
             candidates.append(value)
+    # Packaged releases carry node.exe inside the PyInstaller bundle.
+    bundle_dir = Path(getattr(sys, "_MEIPASS", Path(__file__).resolve().parent))
+    for candidate in (
+        bundle_dir / "node" / "node.exe",
+        bundle_dir / "node.exe",
+    ):
+        if candidate.is_file():
+            candidates.append(str(candidate))
     local = os.environ.get("LOCALAPPDATA", "")
     if local:
         # Node bundled with the DeepSeek Harness runtime.
@@ -101,7 +109,12 @@ def find_node_runtime() -> str | None:
 
 
 def _run_ytdlp(args: list[str], settings: dict, timeout: int = 240) -> subprocess.CompletedProcess:
-    cmd = [sys.executable, "-m", "yt_dlp", "--no-playlist", "--no-warnings"]
+    if getattr(sys, "frozen", False):
+        # Frozen builds have no Python interpreter; re-enter the application
+        # exe in a lightweight yt-dlp helper mode.
+        cmd = [sys.executable, "--yt-dlp", "--no-playlist", "--no-warnings"]
+    else:
+        cmd = [sys.executable, "-m", "yt_dlp", "--no-playlist", "--no-warnings"]
     node_runtime = find_node_runtime()
     if node_runtime:
         cmd += ["--js-runtimes", f"node:{node_runtime}"]

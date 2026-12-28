@@ -8,11 +8,25 @@ import os
 import re
 import secrets
 import shutil
+import socket
+import subprocess
+import sys
 import threading
+import webbrowser
 import zipfile
 from datetime import datetime
 from pathlib import Path
 
+if __name__ == "__main__" and len(sys.argv) > 1 and sys.argv[1] == "--yt-dlp":
+    # Frozen builds have no python.exe. The parent process re-enters this exe
+    # for each yt-dlp call instead of importing a server in the child.
+    from yt_dlp import main as yt_dlp_main
+
+    sys.argv = ["yt-dlp", *sys.argv[2:]]
+    yt_dlp_main()
+    raise SystemExit(0)
+
+import requests
 from fastapi import FastAPI, File, HTTPException, Request, UploadFile
 from fastapi.responses import FileResponse, Response
 from fastapi.staticfiles import StaticFiles
@@ -37,6 +51,7 @@ from subtitle_engine import (
 )
 from video_export import VideoExportError, video_export
 from settings import (
+    FROZEN,
     STYLE_PRESETS,
     STATIC_DIR,
     UPLOADS_DIR,
@@ -756,9 +771,93 @@ def index() -> FileResponse:
 app.mount("/static", StaticFiles(directory=STATIC_DIR), name="static")
 
 
+def _port_is_open(port: int) -> bool:
+    with socket.socket(socket.AF_INET, socket.SOCK_STREAM) as sock:
+        sock.settimeout(0.5)
+        return sock.connect_ex(("127.0.0.1", port)) == 0
+
+
+def _is_hanhua_server(port: int) -> bool:
+    try:
+        response = requests.get(f"http://127.0.0.1:{port}/api/health", timeout=1.5)
+        return response.ok and str(response.json().get("name") or "") == "汉化工坊"
+    except (requests.RequestException, ValueError):
+        return False
+
+
+def _pick_port(preferred: int, attempts: int = 20) -> int:
+    for port in range(preferred, preferred + attempts):
+        if _port_is_open(port):
+            continue
+        with socket.socket(socket.AF_INET, socket.SOCK_STREAM) as sock:
+            try:
+                sock.bind(("127.0.0.1", port))
+            except OSError:
+                continue
+            return port
+    raise RuntimeError(f"找不到可用端口（尝试 {preferred}–{preferred + attempts - 1}）")
+
+
+def _package_self_test() -> None:
+    """Internal check used by the release smoke test."""
+    import av  # noqa: F401
+    import ctranslate2  # noqa: F401
+    import cv2  # noqa: F401
+    import faster_whisper  # noqa: F401
+    import imageio_ffmpeg
+    import jieba  # noqa: F401
+    import onnxruntime  # noqa: F401
+    import rapidocr  # noqa: F401
+    import tokenizers  # noqa: F401
+    import yt_dlp
+    import yt_dlp_ejs  # noqa: F401
+    from rapidocr import RapidOCR
+
+    RapidOCR()
+    ffmpeg = Path(imageio_ffmpeg.get_ffmpeg_exe())
+    if not ffmpeg.is_file():
+        raise RuntimeError("bundled ffmpeg is missing")
+    from media import find_node_runtime
+
+    node = find_node_runtime()
+    if not node:
+        raise RuntimeError("bundled Node.js runtime is missing")
+    subprocess.run([node, "--version"], check=True, timeout=15)
+    print(f"self-test ok · yt-dlp {yt_dlp.version.__version__} · ffmpeg {ffmpeg.name}")
+
+
 if __name__ == "__main__":
+    if "--version" in sys.argv:
+        print(APP_VERSION)
+        raise SystemExit(0)
+    if "--self-test" in sys.argv:
+        _package_self_test()
+        raise SystemExit(0)
+    if "--self-test-whisper" in sys.argv:
+        from local_media import _load_whisper_model
+
+        _load_whisper_model(
+            str(load_settings().get("local_asr_model") or "small"),
+            lambda *args, **kwargs: None,
+        )
+        print("whisper self-test ok")
+        raise SystemExit(0)
+
     import uvicorn
 
-    port = int(os.environ.get("ROAST_PORT", "8765"))
-    print(f"汉化工坊 running at http://127.0.0.1:{port}")
+    preferred_port = int(os.environ.get("ROAST_PORT", "8765"))
+    port = preferred_port
+    if _is_hanhua_server(preferred_port):
+        url = f"http://127.0.0.1:{preferred_port}"
+        print(f"汉化工坊已经在运行：{url}")
+        if FROZEN and "--no-browser" not in sys.argv:
+            webbrowser.open(url)
+        raise SystemExit(0)
+    if _port_is_open(preferred_port):
+        port = _pick_port(preferred_port + 1)
+    url = f"http://127.0.0.1:{port}"
+    print(f"汉化工坊已启动：{url}")
+    print("关闭此窗口即可退出程序。")
+    if (FROZEN or "--open-browser" in sys.argv) and "--no-browser" not in sys.argv:
+        threading.Timer(1.2, lambda: webbrowser.open(url)).start()
     uvicorn.run(app, host="127.0.0.1", port=port, log_level="info")

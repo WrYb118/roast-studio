@@ -5,3 +5,7 @@ tests/__pycache__/
 .venv/
 venv/
 *.log
+build/
+dist/
+vendor/
+.pytest_cache/
