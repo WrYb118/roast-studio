@@ -6,10 +6,14 @@ normal Edge/Chrome open while the app reads cookies from its own profile.
 """
 from __future__ import annotations
 
+import csv
+import ctypes
+import io
 import os
 import shutil
 import subprocess
 from pathlib import Path
+from ctypes import wintypes
 
 from settings import BROWSER_PROFILE_DIR
 
@@ -71,6 +75,70 @@ def find_browser() -> tuple[str, str, str] | None:
         if executable:
             return key, label, executable
     return None
+
+
+def _browser_pids(browser_key: str) -> set[int]:
+    image = {"chrome": "chrome.exe", "edge": "msedge.exe"}.get(browser_key)
+    if not image or os.name != "nt":
+        return set()
+    try:
+        output = subprocess.check_output(
+            ["tasklist", "/FI", f"IMAGENAME eq {image}", "/FO", "CSV", "/NH"],
+            stderr=subprocess.DEVNULL,
+            timeout=6,
+        )
+    except Exception:
+        return set()
+    pids: set[int] = set()
+    text = output.decode("mbcs", errors="ignore")
+    for row in csv.reader(io.StringIO(text)):
+        if len(row) >= 2 and row[0].strip().lower() == image:
+            try:
+                pids.add(int(row[1]))
+            except ValueError:
+                pass
+    return pids
+
+
+def browser_has_visible_window(browser_key: str) -> bool:
+    """Whether the browser currently has a visible top-level window."""
+    if os.name != "nt":
+        return is_browser_running(browser_key)
+    pids = _browser_pids(browser_key)
+    if not pids:
+        return False
+    found = False
+    user32 = ctypes.windll.user32
+    callback_type = ctypes.WINFUNCTYPE(ctypes.c_bool, wintypes.HWND, wintypes.LPARAM)
+
+    def callback(hwnd, _lparam):
+        nonlocal found
+        if user32.IsWindowVisible(hwnd):
+            pid = wintypes.DWORD()
+            user32.GetWindowThreadProcessId(hwnd, ctypes.byref(pid))
+            if pid.value in pids:
+                found = True
+                return False
+        return True
+
+    user32.EnumWindows(callback_type(callback), 0)
+    return found
+
+
+def terminate_browser_background(browser_key: str) -> None:
+    """Terminate leftover browser background processes after all windows closed."""
+    image = {"chrome": "chrome.exe", "edge": "msedge.exe"}.get(browser_key)
+    if not image or os.name != "nt":
+        return
+    if browser_has_visible_window(browser_key):
+        return
+    subprocess.run(
+        ["taskkill", "/IM", image, "/F"],
+        stdout=subprocess.DEVNULL,
+        stderr=subprocess.DEVNULL,
+        timeout=12,
+        check=False,
+    )
 
 
 def is_browser_running(browser_key: str) -> bool:

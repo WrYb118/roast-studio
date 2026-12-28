@@ -20,7 +20,7 @@
 
 不需要安装 Python：
 
-1. 打开 [GitHub Releases](https://github.com/WrYb118/roast-studio/releases/latest)，下载 `HanhuaStudio-Windows-x64-v0.1.1.zip`。
+1. 打开 [GitHub Releases](https://github.com/WrYb118/roast-studio/releases/latest)，下载 `HanhuaStudio-Windows-x64-v0.1.2.zip`。
 2. 完整解压。
 3. 双击 `汉化工坊.exe`，程序会自动打开本地工作台。
 4. 首次使用时在右上角设置里填写自己的模型 API。
@@ -44,7 +44,7 @@ python -m pip install -r requirements-build.txt
 python packaging/build_windows.py
 ```
 
-产物位于 `dist/HanhuaStudio-Windows-x64-v0.1.1.zip`。打包脚本会下载官方 Node.js 运行时、构建 PyInstaller onedir、复制许可证/说明文件并生成 SHA256 校验文件。构建产物不提交到 Git。
+产物位于 `dist/HanhuaStudio-Windows-x64-v0.1.2.zip`。打包脚本会下载官方 Node.js 运行时、构建 PyInstaller onedir、复制许可证/说明文件并生成 SHA256 校验文件。构建产物不提交到 Git。
 
 进入页面后：
 

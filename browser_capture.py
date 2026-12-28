@@ -19,10 +19,12 @@ from yt_dlp.cookies import extract_cookies_from_browser
 
 from browser_session import (
     browser_executable,
+    browser_has_visible_window,
     browser_label,
     is_browser_running,
     managed_profile_dir,
     open_url_in_browser,
+    terminate_browser_background,
 )
 from settings import COOKIES_PATH, import_cookies_text
 
@@ -283,6 +285,12 @@ def _watch_and_capture(browser_key: str, app_url: str, generation: int) -> None:
             return
         if not is_browser_running(browser_key):
             break
+        if not browser_has_visible_window(browser_key):
+            # Chrome/Edge can keep background processes alive after all
+            # windows close. The cookie file is still locked by those
+            # processes, but we can proceed to read/terminate them instead of
+            # waiting the full five-minute window timeout.
+            break
         time.sleep(0.55)
     else:
         # The user never closed the browser; the existing page still shows the
@@ -315,6 +323,9 @@ def _watch_and_capture(browser_key: str, app_url: str, generation: int) -> None:
             return
         except Exception as exc:
             last_error = _short_error(exc)
+            if "could not copy chrome cookie database" in str(exc).lower():
+                if not browser_has_visible_window(browser_key):
+                    terminate_browser_background(browser_key)
             if _fatal_cookie_error(str(exc)):
                 break
             time.sleep(EXTRACT_RETRY_DELAY)
