@@ -1,0 +1,163 @@
+{
+  "meta": {
+    "title": "Why Great AI Videos Start With Better Subtitles",
+    "uploader": "Roast Lab",
+    "duration": 46.0,
+    "description": "A short demo clip about building a repeatable AI subtitle workflow.",
+    "webpage_url": "demo://sample",
+    "thumbnail": "",
+    "source_label": "演示样片 · 内置英文字幕"
+  },
+  "style": {
+    "genre": "科技解说",
+    "register": "清晰、口语化、有节奏",
+    "audience": "对 AI 视频制作感兴趣的普通观众",
+    "summary": "一支节奏明快的科技解说短片，用三步流程解释 AI 字幕流水线。翻译要短、准、有口语感，术语统一。",
+    "rules": [
+      "短句优先，拆开长定语",
+      "保留 AI 等通用英文缩写",
+      "关键步骤用动作动词开头",
+      "口语表达自然，不堆网络烂梗"
+    ],
+    "localization_level": "natural",
+    "dnt": ["AI", "timing engine", "glossary"]
+  },
+  "glossary": [
+    {"source": "AI", "target": "AI", "note": "保留英文缩写"},
+    {"source": "pipeline", "target": "流程", "note": "口语语境下更自然；必要时可用“流水线”"},
+    {"source": "timing engine", "target": "对轴引擎", "note": "产品内统一叫法，不译作“时间引擎”"},
+    {"source": "glossary", "target": "术语表", "note": ""}
+  ],
+  "units": [
+    {
+      "id": "u1",
+      "start": 0.35,
+      "end": 4.65,
+      "text": "Ever wonder why some AI videos blow up while yours barely gets noticed?",
+      "draft": "有没有想过为什么一些 AI 视频爆炸了，而你的几乎不被注意到？",
+      "revised": "有没有想过，为什么别人的 AI 视频动辄百万播放，你的却几乎没人看？"
+    },
+    {
+      "id": "u2",
+      "start": 5.0,
+      "end": 9.8,
+      "text": "It's not about the tools. It's about turning a complicated idea into a story people can follow.",
+      "draft": "这不是关于工具。这是关于把一个复杂的想法变成一个人们可以跟随的故事。",
+      "revised": "关键不在工具，而在于把复杂的想法，讲成一个让人跟得上的故事。"
+    },
+    {
+      "id": "u3",
+      "start": 10.2,
+      "end": 15.35,
+      "text": "Today I'll show you the exact three-step workflow I use to turn any video into clean Chinese subtitles.",
+      "draft": "今天我将向你展示我用来把任何视频变成干净中文字幕的准确三步工作流。",
+      "revised": "今天我就拆给你看：我如何用三步流程，把任意视频做成干净利落的中文字幕。"
+    },
+    {
+      "id": "u4",
+      "start": 15.75,
+      "end": 20.1,
+      "text": "First, pull the audio and subtitles straight from the source link.",
+      "draft": "首先，直接从源链接拉取音频和字幕。",
+      "revised": "第一步，直接从原链接抓取音频和字幕。"
+    },
+    {
+      "id": "u5",
+      "start": 20.6,
+      "end": 26.05,
+      "text": "Next, let the model study the video's tone, build a glossary, and translate scene by scene.",
+      "draft": "接下来，让模型研究视频的语气，建立术语表，并逐场景翻译。",
+      "revised": "接着，让模型读懂视频的语气，整理术语表，再按场景逐段翻译。"
+    },
+    {
+      "id": "u6",
+      "start": 26.55,
+      "end": 32.0,
+      "text": "Finally, a second model reviews every line, and the timing engine locks each subtitle to the real words.",
+      "draft": "最后，第二个模型审阅每一行，时间引擎把每条字幕锁定到真实的词。",
+      "revised": "最后，第二个模型逐句审校，对轴引擎把字幕锁到真实语音上。"
+    },
+    {
+      "id": "u7",
+      "start": 32.5,
+      "end": 38.0,
+      "text": "No guessing timestamps. No stiff translation. Just a repeatable pipeline.",
+      "draft": "没有猜测时间戳。没有僵硬的翻译。只是一个可重复的流程。",
+      "revised": "不猜时间戳，没有翻译腔，只有一套可复用的流程。"
+    },
+    {
+      "id": "u8",
+      "start": 38.45,
+      "end": 44.0,
+      "text": "If you want the full breakdown, stay until the end.",
+      "draft": "如果你想要完整的分解，请留到最后。",
+      "revised": "想看完整拆解，就留到最后。"
+    }
+  ],
+  "issues": [
+    {
+      "unit_id": "u1",
+      "type": "翻译腔",
+      "severity": "major",
+      "note": "blow up 直译成“爆炸”不贴合视频语境，改成“动辄百万播放”更自然。",
+      "before": "有没有想过为什么一些 AI 视频爆炸了，而你的几乎不被注意到？",
+      "after": "有没有想过，为什么别人的 AI 视频动辄百万播放，你的却几乎没人看？"
+    },
+    {
+      "unit_id": "u2",
+      "type": "表达生硬",
+      "severity": "major",
+      "note": "拆开“关于……关于……”的长定语，重组为更顺的中文句。",
+      "before": "这不是关于工具。这是关于把一个复杂的想法变成一个人们可以跟随的故事。",
+      "after": "关键不在工具，而在于把复杂的想法，讲成一个让人跟得上的故事。"
+    },
+    {
+      "unit_id": "u3",
+      "type": "用词",
+      "severity": "minor",
+      "note": "“exact three-step workflow”直译较生硬，改为“三步流程”，并加口语停顿。",
+      "before": "今天我将向你展示我用来把任何视频变成干净中文字幕的准确三步工作流。",
+      "after": "今天我就拆给你看：我如何用三步流程，把任意视频做成干净利落的中文字幕。"
+    },
+    {
+      "unit_id": "u4",
+      "type": "用词",
+      "severity": "minor",
+      "note": "“源链接 / 拉取”不符合中文技术内容的常用说法。",
+      "before": "首先，直接从源链接拉取音频和字幕。",
+      "after": "第一步，直接从原链接抓取音频和字幕。"
+    },
+    {
+      "unit_id": "u5",
+      "type": "表达自然度",
+      "severity": "minor",
+      "note": "“study the video's tone”译为“读懂视频的语气”，动作更具体；“scene by scene”口语化为“按场景逐段”。",
+      "before": "接下来，让模型研究视频的语气，建立术语表，并逐场景翻译。",
+      "after": "接着，让模型读懂视频的语气，整理术语表，再按场景逐段翻译。"
+    },
+    {
+      "unit_id": "u6",
+      "type": "术语一致性",
+      "severity": "minor",
+      "note": "timing engine 统一为“对轴引擎”；“真实的词”改为“真实语音上”，更准确。",
+      "before": "最后，第二个模型审阅每一行，时间引擎把每条字幕锁定到真实的词。",
+      "after": "最后，第二个模型逐句审校，对轴引擎把字幕锁到真实语音上。"
+    },
+    {
+      "unit_id": "u7",
+      "type": "风格",
+      "severity": "major",
+      "note": "三连“没有……”的直译排比太僵硬，改成短促的三段式，保留原意。",
+      "before": "没有猜测时间戳。没有僵硬的翻译。只是一个可重复的流程。",
+      "after": "不猜时间戳，没有翻译腔，只有一套可复用的流程。"
+    },
+    {
+      "unit_id": "u8",
+      "type": "语序",
+      "severity": "minor",
+      "note": "“如果你想要完整的分解”翻译腔明显，改为条件句更顺。",
+      "before": "如果你想要完整的分解，请留到最后。",
+      "after": "想看完整拆解，就留到最后。"
+    }
+  ]
+}

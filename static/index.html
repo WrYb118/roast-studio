@@ -1,0 +1,352 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="description" content="汉化工坊 — 把外文视频自动变成中文字幕的本地 AI 工作台">
+  <meta name="theme-color" content="#0c0a09">
+  <title>汉化工坊 · 字幕工作台</title>
+  <script>try{document.documentElement.dataset.theme=window.localStorage.getItem('subtitleTheme')==='light'?'light':'dark';}catch(e){}</script>
+  <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'><rect width='64' height='64' rx='16' fill='%23ff6b2c'/><path d='M32 12c3 8-4 11-3 18 2-1 4-3 5-6 8 7 11 13 10 21-1 6-6 9-12 9-8 0-14-5-14-13 0-5 2-9 6-12 0 3 1 5 3 6-2-9 1-16 5-23z' fill='%23170d07'/></svg>">
+  <link rel="stylesheet" href="/static/styles.css?v=20261227-modelpicker">
+</head>
+<body>
+  <svg class="svg-sprite" xmlns="http://www.w3.org/2000/svg" aria-hidden="true">
+    <symbol id="i-flame" viewBox="0 0 24 24"><path fill="currentColor" stroke="none" d="M12.4 1.8c.9 3.2-.4 4.9-1.7 6.3-1 1-1.6 1.9-1.6 3.1 1-.8 1.9-1.9 2.5-3.1 2.3 2 4 4.3 4 7.2A5.9 5.9 0 0 1 9.9 21a5.9 5.9 0 0 1-5.9-5.7c0-2.2 1-4 2.6-5.5.3 1.1.8 1.9 1.5 2.5-.4-3 1.3-5.9 4.3-7.5Z"/></symbol>
+    <symbol id="i-settings" viewBox="0 0 24 24"><path d="M4 7h9M17 7h3M4 17h3M11 17h8"/><circle cx="15" cy="7" r="2"/><circle cx="9" cy="17" r="2"/></symbol>
+    <symbol id="i-link" viewBox="0 0 24 24"><path d="M10 13a5 5 0 0 0 7.1.1l2-2A5 5 0 0 0 12 4.1l-1.1 1.1"/><path d="M14 11a5 5 0 0 0-7.1-.1l-2 2A5 5 0 0 0 12 19.9l1.1-1.1"/></symbol>
+    <symbol id="i-play" viewBox="0 0 24 24"><path d="M8 5.4v13.2L18.7 12 8 5.4Z" fill="currentColor" stroke="none"/></symbol>
+    <symbol id="i-pause" viewBox="0 0 24 24"><rect x="6.5" y="5" width="4" height="14" rx="1" fill="currentColor"/><rect x="13.5" y="5" width="4" height="14" rx="1" fill="currentColor"/></symbol>
+    <symbol id="i-download" viewBox="0 0 24 24"><path d="M12 3v12m0 0 4-4m-4 4-4-4M5 20h14"/></symbol>
+    <symbol id="i-upload" viewBox="0 0 24 24"><path d="M12 16V4m0 0L8 8m4-4 4 4M5 20h14"/></symbol>
+    <symbol id="i-login" viewBox="0 0 24 24"><path d="M14 4h4a2 2 0 0 1 2 2v12a2 2 0 0 1-2 2h-4M3 12h11m0 0-4-4m4 4-4 4"/></symbol>
+    <symbol id="i-video" viewBox="0 0 24 24"><rect x="3" y="5" width="13" height="14" rx="2"/><path d="m16 10 5-3v10l-5-3z"/></symbol>
+    <symbol id="i-check" viewBox="0 0 24 24"><path d="m5 12.6 4.3 4.2L19 6.8"/></symbol>
+    <symbol id="i-x" viewBox="0 0 24 24"><path d="M6 6l12 12M18 6 6 18"/></symbol>
+    <symbol id="i-alert" viewBox="0 0 24 24"><path d="M12 3.5 21 19H3L12 3.5Z"/><path d="M12 9.5v4.2M12 16.4v.2"/></symbol>
+    <symbol id="i-sparkles" viewBox="0 0 24 24"><path d="m12 3 1.6 5.1L19 9.7l-5.4 1.6L12 16.4l-1.6-5.1L5 9.7l5.4-1.6L12 3ZM19 15l.8 2.2L22 18l-2.2.8L19 21l-.8-2.2L16 18l2.2-.8L19 15ZM5 15l.6 1.4L7 17l-1.4.6L5 19l-.6-1.4L3 17l1.4-.6L5 15Z"/></symbol>
+    <symbol id="i-arrow-right" viewBox="0 0 24 24"><path d="M4 12h15m0 0-5.5-5.5M19 12l-5.5 5.5"/></symbol>
+    <symbol id="i-clock" viewBox="0 0 24 24"><circle cx="12" cy="12" r="8.5"/><path d="M12 7.5V12l3 2"/></symbol>
+    <symbol id="i-book" viewBox="0 0 24 24"><path d="M4 5.5c2.8-.7 5.5-.2 8 1.4v12c-2.5-1.6-5.2-2.1-8-1.4v-12ZM20 5.5c-2.8-.7-5.5-.2-8 1.4v12c2.5-1.6 5.2-2.1 8-1.4v-12Z"/></symbol>
+    <symbol id="i-target" viewBox="0 0 24 24"><circle cx="12" cy="12" r="8.5"/><circle cx="12" cy="12" r="4.5"/><circle cx="12" cy="12" r="1" fill="currentColor" stroke="none"/></symbol>
+    <symbol id="i-refresh" viewBox="0 0 24 24"><path d="M20 11a8 8 0 0 0-14.8-3M4 4v4.5h4.5M4 13a8 8 0 0 0 14.8 3M20 20v-4.5h-4.5"/></symbol>
+    <symbol id="i-chevron" viewBox="0 0 24 24"><path d="m6 9 6 6 6-6"/></symbol>
+    <symbol id="i-info" viewBox="0 0 24 24"><circle cx="12" cy="12" r="8.5"/><path d="M12 11v5M12 7.8v.2"/></symbol>
+    <symbol id="i-sun" viewBox="0 0 24 24"><circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M4.9 4.9l1.4 1.4M17.7 17.7l1.4 1.4M2 12h2M20 12h2M4.9 19.1l1.4-1.4M17.7 6.3l1.4-1.4"/></symbol>
+    <symbol id="i-moon" viewBox="0 0 24 24"><path d="M20 15.2A8.5 8.5 0 0 1 8.8 4 8.5 8.5 0 1 0 20 15.2Z"/></symbol>
+  </svg>
+
+  <div class="app">
+    <header class="topbar">
+      <a class="brand" href="/" aria-label="汉化工坊首页">
+        <span class="brand-mark"><svg><use href="#i-book"></use></svg></span>
+        <span class="brand-text">
+          <span class="brand-name">汉化工坊</span>
+          <span class="brand-sub">SUBTITLE STUDIO</span>
+        </span>
+      </a>
+      <div class="topbar-right">
+        <span class="local-badge"><span class="status-dot"></span>本地运行</span>
+        <button class="api-pill" id="apiPill" type="button" title="配置模型 API">
+          <span class="status-dot" id="apiDot"></span>
+          <span id="apiStatusText">检查 API…</span>
+        </button>
+        <button class="icon-button" id="themeToggleBtn" type="button" aria-label="切换日间模式" title="切换日间/夜间模式">
+          <svg><use href="#i-sun"></use></svg>
+        </button>
+        <button class="icon-button" id="settingsBtn" type="button" aria-label="打开设置" title="设置">
+          <svg><use href="#i-settings"></use></svg>
+        </button>
+      </div>
+    </header>
+
+    <main class="layout">
+      <aside class="sidebar">
+        <section class="card launch-card">
+          <div class="eyebrow"><span class="eyebrow-num">01</span> 新建</div>
+          <h2 class="card-title">把外文视频<br>变成中文字幕。</h2>
+          <p class="card-desc">粘贴链接或导入本地视频，AI 自动识别、翻译、校对、对轴。</p>
+
+          <form id="jobForm" novalidate>
+            <div class="source-switch" role="tablist" aria-label="视频来源">
+              <button type="button" class="source-tab active" id="sourceUrlTab" data-source="url" role="tab" aria-selected="true">视频链接</button>
+              <button type="button" class="source-tab" id="sourceLocalTab" data-source="local" role="tab" aria-selected="false">本地视频</button>
+            </div>
+            <div id="urlSourcePanel">
+              <div class="input-shell">
+                <svg><use href="#i-link"></use></svg>
+                <input id="urlInput" type="url" placeholder="https://youtube.com/... 或 https://www.bilibili.com/video/BV..." autocomplete="off" spellcheck="false" aria-label="视频链接">
+                <button class="input-clear" id="clearUrlBtn" type="button" aria-label="清空链接" hidden>
+                  <svg><use href="#i-x"></use></svg>
+                </button>
+              </div>
+              <div class="field-hint">支持 YouTube、Bilibili 等 yt-dlp 支持的站点；B 站短链和 BV 号链接都可以。</div>
+            </div>
+            <div id="localSourcePanel" hidden>
+              <input id="localFileInput" type="file" accept="video/*,audio/*,.mkv,.mov,.webm,.avi,.m4v,.mp3,.wav,.m4a,.aac,.flac,.ogg,.opus" hidden>
+              <label class="local-dropzone" id="localDropzone" for="localFileInput">
+                <span class="local-drop-icon"><svg><use href="#i-upload"></use></svg></span>
+                <span class="local-drop-copy">
+                  <strong id="localFileTitle">拖入视频，或点击选择文件</strong>
+                  <small id="localFileMeta">支持 MP4 / MKV / MOV / WebM / MP3 / WAV，最大 5GB</small>
+                </span>
+              </label>
+              <button class="local-clear-btn" id="clearLocalFileBtn" type="button" hidden>清除已选文件</button>
+              <div class="upload-progress" id="uploadProgress" hidden><div class="upload-progress-bar" id="uploadProgressBar"></div></div>
+              <div class="upload-status" id="uploadStatus"></div>
+            </div>
+            <div class="field">
+              <label class="check-row" for="quickModeInput">
+                <input id="quickModeInput" type="checkbox">
+                <span>快速模式</span>
+              </label>
+              <div class="field-hint">仅使用平台人工/自动字幕，跳过原视频下载、画面 OCR 和语音识别；本地视频不适用。</div>
+            </div>
+            <div class="field">
+              <label class="check-row" for="firstTwoMinutesInput">
+                <input id="firstTwoMinutesInput" type="checkbox">
+                <span>只测试前 2 分钟</span>
+              </label>
+              <div class="field-hint">只下载/读取前 120 秒的字幕与视频，缩短测试时间；导出也只包含测试片段。</div>
+            </div>
+            <div class="field">
+              <label class="field-label" for="styleSelect">翻译风格</label>
+              <div class="select-shell">
+                <select id="styleSelect">
+                  <option value="auto">自动判断视频内容</option>
+                  <option value="tech">科技解说</option>
+                  <option value="doc">纪录片</option>
+                  <option value="casual">轻松口语</option>
+                  <option value="news">新闻报道</option>
+                </select>
+                <svg><use href="#i-chevron"></use></svg>
+              </div>
+            </div>
+
+            <button class="btn btn-primary btn-block" id="startBtn" type="submit">
+              <svg><use href="#i-sparkles"></use></svg>
+              <span id="startBtnText">开始汉化</span>
+              <span class="btn-spark">AI 全自动</span>
+            </button>
+            <button class="btn btn-ghost btn-block" id="demoBtn" type="button">
+              <svg><use href="#i-play"></use></svg>
+              <span>先跑一遍演示</span>
+              <span class="btn-hint">约 3 秒</span>
+            </button>
+          </form>
+
+          <div class="launch-note">
+            <svg><use href="#i-sparkles"></use></svg>
+            <span>演示模式用内置样片和模拟 AI，不访问网络、不消耗 API。</span>
+          </div>
+
+          <div class="api-card" id="apiCard">
+            <div class="api-card-head"><span class="status-dot" id="apiCardDot"></span><strong id="apiCardText">模型 API 未配置</strong></div>
+            <p id="apiCardHint">配置 Key 后处理链接和本地视频</p>
+            <button class="text-button" id="apiCardBtn" type="button">配置 API <span>→</span></button>
+          </div>
+        </section>
+
+        <section class="card stages-card">
+          <div class="card-head">
+            <div class="eyebrow"><span class="eyebrow-num">02</span> 流水线</div>
+            <span class="mono subtle" id="stageCount">0 / 7</span>
+          </div>
+          <ol class="stage-list" id="stageList"></ol>
+        </section>
+      </aside>
+
+      <section class="workspace" id="workspace" aria-live="polite">
+        <div class="main-content" id="mainContent">
+          <div class="loading-card">
+            <span class="spinner large"></span>
+            <p>正在准备…</p>
+          </div>
+        </div>
+      </section>
+    </main>
+
+    <footer class="footer">
+      <span>汉化工坊 <span class="mono">v0.1</span></span>
+      <span class="footer-dot">·</span>
+      <span>本地优先的 AI 字幕工作台</span>
+      <span class="footer-spacer"></span>
+      <span class="mono">SRT / VTT / ASS</span>
+    </footer>
+  </div>
+
+  <div class="modal-overlay" id="settingsModal" hidden>
+    <div class="modal" role="dialog" aria-modal="true" aria-labelledby="settingsTitle">
+      <div class="modal-head">
+        <div>
+          <div class="eyebrow"><span class="eyebrow-num">⚙</span> MODEL GATEWAY</div>
+          <h2 id="settingsTitle">模型 API 设置</h2>
+          <p class="modal-sub">支持任何兼容 OpenAI Chat Completions 的接口；演示模式无需配置。</p>
+        </div>
+        <button class="icon-button" id="closeSettingsBtn" type="button" aria-label="关闭设置">
+          <svg><use href="#i-x"></use></svg>
+        </button>
+      </div>
+      <form class="modal-body" id="settingsForm" novalidate>
+        <div class="section-label">翻译模型</div>
+        <div class="form-grid">
+          <div class="input-field full">
+            <label for="modelInput">翻译模型 <span class="optional">点击右侧小三角选择厂家与模型</span></label>
+            <div class="model-picker" data-model-picker="translate">
+              <div class="model-picker-control">
+                <input id="modelInput" type="text" placeholder="选择或输入模型名" autocomplete="off" spellcheck="false">
+                <button class="model-picker-toggle" type="button" aria-label="展开模型列表" aria-expanded="false">
+                  <svg><use href="#i-chevron"></use></svg>
+                </button>
+              </div>
+              <div class="model-picker-menu" hidden></div>
+            </div>
+            <div class="field-hint">从厂家列表选择模型会自动填充 Base URL；也可以直接输入自定义模型名。</div>
+          </div>
+          <div class="input-field full">
+            <label for="baseUrlInput">API Base URL</label>
+            <input id="baseUrlInput" type="url" placeholder="https://api.openai.com/v1" autocomplete="off" spellcheck="false">
+            <div class="field-hint">兼容 OpenAI 格式的地址，通常以 /v1 结尾。</div>
+          </div>
+          <div class="input-field full">
+            <label for="apiKeyInput">API Key</label>
+            <input id="apiKeyInput" type="password" placeholder="sk-..." autocomplete="new-password" spellcheck="false">
+            <div class="field-hint" id="apiKeyHint">Key 只保存在本机 data/settings.json，不会回传到页面。</div>
+          </div>
+          <div class="input-field full">
+            <label for="asrModelInput">云端 ASR 模型 <span class="optional">本地识别失败时使用</span></label>
+            <input id="asrModelInput" type="text" placeholder="whisper-1" autocomplete="off" spellcheck="false">
+          </div>
+          <div class="input-field full">
+            <label class="check-row" for="ocrEnabledInput">
+              <input id="ocrEnabledInput" type="checkbox">
+              <span>识别画面内嵌字幕（OCR）</span>
+            </label>
+            <div class="field-hint">没有可用原字幕时，用本地 OCR 读取画面字幕；下载到原视频的任务也会先尝试 OCR，避免平台自动字幕与画面不同步。识别不到再回退 Whisper。首次加载/切换语言模型会慢几秒。</div>
+          </div>
+          <div class="input-field full cookie-box">
+            <label for="cookiesModeSelect">视频网站登录（Cookies）<span class="optional">YouTube / Bilibili 等站点需要登录时使用</span></label>
+            <div class="cookie-mode-row">
+              <div class="select-shell cookie-select">
+                <select id="cookiesModeSelect">
+                  <option value="none">关闭（公开视频）</option>
+                  <option value="managed">应用内登录窗口（无需扩展）</option>
+                  <option value="file">使用已导入的 cookies.txt</option>
+                </select>
+                <svg><use href="#i-chevron"></use></svg>
+              </div>
+              <button class="btn btn-primary btn-small cookie-login-btn" id="openLoginBtn" type="button">
+                <svg><use href="#i-login"></use></svg><span>打开登录窗口</span>
+              </button>
+              <label class="btn btn-ghost btn-small cookie-upload-btn" for="cookiesFileInput">
+                <svg><use href="#i-upload"></use></svg><span>导入 cookies.txt</span>
+              </label>
+              <input id="cookiesFileInput" type="file" accept=".txt,text/plain" hidden>
+              <button class="btn btn-ghost btn-small cookie-remove-btn" id="removeCookiesBtn" type="button" hidden>移除</button>
+            </div>
+            <div class="cookie-status" id="cookiesStatus">未设置登录信息</div>
+            <div class="cookie-capture-row" id="captureBrowserRow" hidden>
+              <button class="btn btn-ghost btn-small cookie-capture-btn" id="captureBrowserBtn" type="button">
+                <svg><use href="#i-refresh"></use></svg><span id="captureBrowserBtnText">读取当前浏览器登录</span>
+              </button>
+              <span class="cookie-capture-note" id="captureBrowserNote"></span>
+            </div>
+            <div class="field-hint">无需扩展和路径：可读取当前浏览器登录、打开独立登录窗口，或导入 cookies.txt（自动保存）。</div>
+          </div>
+        </div>
+
+        <div class="settings-subsection">
+          <div class="section-label">校对模型 API <span class="optional">可选，可与翻译使用不同厂家</span></div>
+          <div class="form-grid">
+            <div class="input-field full">
+              <label for="reviewModelInput">校对模型 <span class="optional">点击右侧小三角选择</span></label>
+              <div class="model-picker" data-model-picker="review">
+                <div class="model-picker-control">
+                  <input id="reviewModelInput" type="text" placeholder="留空则复用翻译模型" autocomplete="off" spellcheck="false">
+                  <button class="model-picker-toggle" type="button" aria-label="展开校对模型列表" aria-expanded="false">
+                    <svg><use href="#i-chevron"></use></svg>
+                  </button>
+                </div>
+                <div class="model-picker-menu" hidden></div>
+              </div>
+              <div class="field-hint">可以选择「沿用翻译模型」，或选择不同厂家的模型并自动填入校对 Base URL。</div>
+            </div>
+            <div class="input-field full">
+              <label for="reviewBaseUrlInput">校对 Base URL <span class="optional">留空复用翻译 API</span></label>
+              <input id="reviewBaseUrlInput" type="url" placeholder="https://api.deepseek.com/v1" autocomplete="off" spellcheck="false">
+              <div class="field-hint">支持任意 OpenAI Chat Completions 兼容接口；例如翻译用 OpenAI、校对用 DeepSeek。</div>
+            </div>
+            <div class="input-field full">
+              <label for="reviewApiKeyInput">校对 API Key <span class="optional">留空复用翻译 Key</span></label>
+              <input id="reviewApiKeyInput" type="password" placeholder="留空复用翻译 API Key" autocomplete="new-password" spellcheck="false">
+              <div class="field-hint" id="reviewApiKeyHint">独立 Key 只保存在本机; 修改校对 Base URL 后如留空会自动清除旧 Key。</div>
+            </div>
+          </div>
+        </div>
+
+        <div class="modal-tip">
+          <svg><use href="#i-info"></use></svg>
+          <span>真实链接模式下，原视频有字幕就读取字幕；没有字幕会先识别画面内嵌字幕（OCR），再抓不到才下载音频并调用上面的 ASR 模型。设置只保存在本机。</span>
+        </div>
+
+        <div class="modal-actions">
+          <span class="modal-status" id="settingsStatus"></span>
+          <button class="btn btn-ghost btn-small" id="cancelSettingsBtn" type="button">取消</button>
+          <button class="btn btn-primary btn-small" id="saveSettingsBtn" type="submit">
+            <span>保存设置</span>
+          </button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <div class="modal-overlay" id="captureModal" hidden>
+    <div class="modal capture-modal" role="dialog" aria-modal="true" aria-labelledby="captureModalTitle">
+      <div class="capture-modal-icon"><svg><use href="#i-refresh"></use></svg></div>
+      <div class="eyebrow"><span class="eyebrow-num">LIVE CAPTURE</span></div>
+      <h2 id="captureModalTitle">请现在关闭 Chrome</h2>
+      <p class="capture-modal-text" id="captureModalText"></p>
+      <div class="capture-steps">
+        <div><span>1</span><p>关闭所有 <strong id="captureStepBrowser">Chrome</strong> 窗口；如果托盘里还有后台图标，也右键退出。</p></div>
+        <div><span>2</span><p>等待约 3–8 秒，应用会在后台读取登录状态。</p></div>
+        <div><span>3</span><p>页面会自动重新打开，直接回来开始任务即可。</p></div>
+      </div>
+      <div class="modal-actions">
+        <span class="modal-status" id="captureModalStatus">正在等待浏览器关闭…</span>
+        <button class="btn btn-ghost btn-small" id="captureCancelBtn" type="button">先不关了</button>
+      </div>
+    </div>
+  </div>
+
+  <div class="modal-overlay" id="renderModal" hidden>
+    <div class="modal render-modal" role="dialog" aria-modal="true" aria-labelledby="renderTitle">
+      <div class="capture-modal-icon"><svg><use href="#i-video"></use></svg></div>
+      <div class="eyebrow"><span class="eyebrow-num">VIDEO EXPORT</span></div>
+      <h2 id="renderTitle">正在生成配字幕视频</h2>
+      <p class="capture-modal-text" id="renderText">把当前字幕样式和译文烧录进原视频，生成 MP4 文件。</p>
+      <div class="render-progress"><div class="render-progress-bar" id="renderProgressBar"></div></div>
+      <div class="render-progress-meta"><span id="renderStatus">准备中…</span><strong id="renderPercent">0%</strong></div>
+      <div class="modal-actions">
+        <a class="btn btn-primary btn-small" id="renderDownloadBtn" href="#" download hidden>下载 MP4</a>
+        <button class="btn btn-ghost btn-small" id="renderCloseBtn" type="button">后台继续</button>
+      </div>
+    </div>
+  </div>
+
+  <div class="modal-overlay" id="qaConfirmModal" hidden>
+    <div class="modal render-modal" role="dialog" aria-modal="true" aria-labelledby="qaConfirmTitle">
+      <div class="eyebrow"><span class="eyebrow-num">QA CHECK</span></div>
+      <h2 id="qaConfirmTitle">导出前有可读性警告</h2>
+      <p class="capture-modal-text" id="qaConfirmText"></p>
+      <div class="modal-actions">
+        <button class="btn btn-ghost btn-small" id="qaConfirmCancelBtn" type="button">返回检查</button>
+        <button class="btn btn-primary btn-small" id="qaConfirmProceedBtn" type="button">仍然导出</button>
+      </div>
+    </div>
+  </div>
+
+  <div class="toast-stack" id="toastStack" aria-live="assertive"></div>
+
+  <script src="/static/app.js?v=20261227-modelpicker"></script>
+</body>
+</html>
