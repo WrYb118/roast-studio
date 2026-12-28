@@ -52,7 +52,6 @@ _MANAGED_THREAD: threading.Thread | None = None
 _MANAGED_GENERATION = 0
 LOGIN_MARKERS = {
     "YouTube": "LOGIN_INFO",
-    "Bilibili": "SESSDATA",
 }
 
 
@@ -132,9 +131,6 @@ def _login_sites(jar) -> list[str]:
         if name == LOGIN_MARKERS["YouTube"] and domain.endswith("youtube.com"):
             if "YouTube" not in found:
                 found.append("YouTube")
-        if name == LOGIN_MARKERS["Bilibili"] and domain.endswith("bilibili.com"):
-            if "Bilibili" not in found:
-                found.append("Bilibili")
     return found
 
 
@@ -189,7 +185,7 @@ def _fatal_cookie_error(text: str) -> bool:
 
 def _login_sites_text(sites: list[str]) -> str:
     detected = " / ".join(sites) if sites else "未检测到"
-    missing = [site for site in ("YouTube", "Bilibili") if site not in sites]
+    missing = [site for site in ("YouTube",) if site not in sites]
     suffix = f"；未检测到 {' / '.join(missing)} 登录" if missing else ""
     return f"已检测到 {detected} 登录{suffix}"
 
@@ -224,7 +220,7 @@ def _authenticated_browser_jar(browser_key: str):
             return jar
     if errors:
         raise RuntimeError(errors[-1])
-    raise RuntimeError("已读取 cookies，但没有检测到 YouTube / Bilibili 登录信息")
+    raise RuntimeError("已读取 cookies，但没有检测到 YouTube 登录信息")
 
 
 def arm_capture(browser_key: str, app_url: str) -> dict:
@@ -350,7 +346,7 @@ def watch_managed_login(browser_key: str, process=None) -> dict:
             "state": "waiting",
             "browser": browser_key,
             "label": label,
-            "message": f"已打开 {label} 登录窗口。登录 YouTube / Bilibili 后关闭窗口，应用会自动保存登录状态。",
+            "message": f"已打开 {label} 登录窗口。登录 YouTube 后关闭窗口，应用会自动保存登录状态。",
             "updated_at": _now(),
         })
         thread = threading.Thread(
@@ -406,7 +402,7 @@ def _watch_managed_login(browser_key: str, process, generation: int) -> None:
             return
 
     time.sleep(1.1)
-    last_error = "未检测到 YouTube / Bilibili 登录信息"
+    last_error = "未检测到 YouTube 登录信息"
     for _attempt in range(24):
         if not _managed_current(generation):
             return
@@ -421,7 +417,7 @@ def _watch_managed_login(browser_key: str, process, generation: int) -> None:
                 if _attempt < 3:
                     time.sleep(EXTRACT_RETRY_DELAY)
                     continue
-                raise RuntimeError("应用内窗口已关闭，但没有检测到 YouTube / Bilibili 登录信息")
+                raise RuntimeError("应用内窗口已关闭，但没有检测到 YouTube 登录信息")
             count = _persist_cookie_jar(jar, sites)
             if not _set_managed_state(
                 "success",
@@ -438,6 +434,6 @@ def _watch_managed_login(browser_key: str, process, generation: int) -> None:
 
     _set_managed_state(
         "error",
-        f"自动保存 {label} 登录状态失败：{last_error}。请重新打开登录窗口并确认已登录 YouTube / Bilibili。",
+        f"自动保存 {label} 登录状态失败：{last_error}。请重新打开登录窗口并确认已登录 YouTube。",
         browser_key, generation,
     )

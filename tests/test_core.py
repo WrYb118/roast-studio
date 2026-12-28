@@ -3,6 +3,7 @@ from __future__ import annotations
 
 import json
 import os
+import subprocess
 import sys
 import tempfile
 import threading
@@ -354,6 +355,26 @@ class MediaParserTests(unittest.TestCase):
         )
         self.assertEqual(normalized, "https://www.bilibili.com/video/BV1GJ411x7h7?p=2")
 
+    def test_bilibili_match_identifies_links_without_cookie_detection(self) -> None:
+        from media import is_bilibili_url
+
+        self.assertTrue(is_bilibili_url("https://www.bilibili.com/video/BV1GJ411x7h7"))
+        self.assertTrue(is_bilibili_url("https://b23.tv/abc"))
+        self.assertFalse(is_bilibili_url("https://www.youtube.com/watch?v=Gm7CT30D7Jw"))
+
+    def test_bilibili_ytdlp_call_skips_cookie_configuration(self) -> None:
+        from unittest.mock import patch
+        from media import _run_ytdlp
+
+        result = subprocess.CompletedProcess(args=[], returncode=0, stdout="{}", stderr="")
+        with patch("media.subprocess.run", return_value=result) as run:
+            _run_ytdlp(
+                ["https://www.bilibili.com/video/BV1GJ411x7h7"],
+                {"cookies_mode": "file", "cookies_file": "C:/should-not-be-read.txt"},
+            )
+        command = run.call_args.args[0]
+        self.assertNotIn("--cookies", command)
+
     def test_vtt_and_srt(self) -> None:
         vtt = """WEBVTT
 
@@ -576,7 +597,7 @@ class CookieSettingsTests(unittest.TestCase):
             SimpleNamespace(domain=".youtube.com", name="LOGIN_INFO"),
             SimpleNamespace(domain=".bilibili.com", name="SESSDATA"),
         ]
-        self.assertEqual(_login_sites(logged_in), ["YouTube", "Bilibili"])
+        self.assertEqual(_login_sites(logged_in), ["YouTube"])
 
     def test_app_bound_cookie_encryption_is_detected(self) -> None:
         from unittest.mock import patch

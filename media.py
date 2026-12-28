@@ -28,6 +28,14 @@ class MediaError(RuntimeError):
     pass
 
 
+def is_bilibili_url(value: str) -> bool:
+    try:
+        host = (urlparse(str(value)).hostname or "").lower()
+    except ValueError:
+        return False
+    return host.endswith("bilibili.com") or host in {"b23.tv", "bili2233.cn", "b23.wtf"}
+
+
 def normalize_video_url(url: str) -> str:
     """Canonicalize shared video URLs, including Bilibili short links."""
     cleaned = str(url or "").strip()
@@ -122,26 +130,30 @@ def _run_ytdlp(args: list[str], settings: dict, timeout: int = 240) -> subproces
     cookie_mode = str(settings.get("cookies_mode") or "").strip().lower()
     if not cookie_mode:
         cookie_mode = "file" if cookies else "none"
-    if cookie_mode == "managed":
-        try:
-            browser_key, _, _ = managed_browser()
-        except BrowserSessionError as exc:
-            raise MediaError(str(exc)) from exc
-        if cookie_database_path() is None:
-            raise MediaError(
-                "还没有应用内登录记录：请到设置 → 视频网站登录，点“打开登录窗口”，"
-                "在弹出的窗口里登录 YouTube 后关闭窗口，再重新运行。"
-            )
-        cmd += ["--cookies-from-browser", f"{browser_key}:{managed_profile_dir()}"]
-    elif cookie_mode in ("edge", "chrome", "firefox"):
-        cmd += ["--cookies-from-browser", cookie_mode]
-    elif cookie_mode == "file":
-        if not cookies:
-            raise MediaError("已选择 cookies 文件模式，但还没有导入 cookies.txt，请到设置中重新导入")
-        cookie_path = Path(cookies).expanduser()
-        if not cookie_path.exists():
-            raise MediaError(f"cookies 文件不存在或已被移除：{cookie_path}")
-        cmd += ["--cookies", str(cookie_path)]
+    # Bilibili public videos do not need an authenticated browser session and
+    # should not inherit the YouTube/other-site cookie configuration.
+    skip_cookies = any(isinstance(arg, str) and is_bilibili_url(arg) for arg in args)
+    if not skip_cookies:
+        if cookie_mode == "managed":
+            try:
+                browser_key, _, _ = managed_browser()
+            except BrowserSessionError as exc:
+                raise MediaError(str(exc)) from exc
+            if cookie_database_path() is None:
+                raise MediaError(
+                    "还没有应用内登录记录：请到设置 → 视频网站登录，点“打开登录窗口”，"
+                    "在弹出的窗口里登录 YouTube 后关闭窗口，再重新运行。"
+                )
+            cmd += ["--cookies-from-browser", f"{browser_key}:{managed_profile_dir()}"]
+        elif cookie_mode in ("edge", "chrome", "firefox"):
+            cmd += ["--cookies-from-browser", cookie_mode]
+        elif cookie_mode == "file":
+            if not cookies:
+                raise MediaError("已选择 cookies 文件模式，但还没有导入 cookies.txt，请到设置中重新导入")
+            cookie_path = Path(cookies).expanduser()
+            if not cookie_path.exists():
+                raise MediaError(f"cookies 文件不存在或已被移除：{cookie_path}")
+            cmd += ["--cookies", str(cookie_path)]
     cmd += args
     env = dict(os.environ)
     env["PYTHONIOENCODING"] = "utf-8"

@@ -1914,7 +1914,7 @@
       renderApiStatus();
       cookieControls.mode.value = 'managed';
       const message = data.capture?.message
-        || `已打开 ${data.label} 登录窗口：登录 YouTube / Bilibili 后关闭窗口，应用会自动保存登录状态。`;
+        || `已打开 ${data.label} 登录窗口：登录 YouTube 后关闭窗口，应用会自动保存登录状态。`;
       managedStatusSeen = data.capture?.updated_at || '';
       refreshCookieControls(message, 'success');
       startManagedStatusPolling();

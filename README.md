@@ -99,7 +99,7 @@ python packaging/build_windows.py
   - 导出字幕：纯译文 SRT、双语 SRT、VTT、ASS、双语 ASS，以及打包 ZIP；ASS 的 PlayRes 与视频分辨率一致，样式跟随字幕样式面板。
   - 导出视频：中文硬字幕 MP4、中文+原文双语硬字幕 MP4；样式改动或译文人工修改会清除旧的视频缓存，重新导出时按最新内容渲染。
 - 模型设置：支持 OpenAI、DeepSeek、通义千问（兼容模式）和任意自定义 OpenAI 兼容接口。
-- 登录状态：旧版浏览器可以从当前 Chrome/Edge 读取已登录 cookies（关闭浏览器后自动完成并重开页面）；新版 Chromium 可能启用应用绑定 Cookie 加密，直接读取会被系统拒绝。遇到这种情况请用“打开登录窗口”登录一次：关闭该窗口后应用会自动把登录状态保存到 `data/cookies.txt`。也可直接导入 cookies.txt。
+- 登录状态：Bilibili 链接不使用 Cookies 配置；旧版浏览器可以从当前 Chrome/Edge 读取 YouTube 登录 cookies（关闭浏览器后自动完成并重开页面）；新版 Chromium 可能启用应用绑定 Cookie 加密，直接读取会被系统拒绝。遇到这种情况请用“打开登录窗口”登录 YouTube 一次：关闭该窗口后应用会自动把登录状态保存到 `data/cookies.txt`。也可直接导入 cookies.txt。
 - API Key 只保存在本机 `data/settings.json`，页面只会拿到打码提示；也可以用环境变量提供。
 
 ## 配置真实 API
@@ -147,7 +147,7 @@ python app.py
      - 这里读取的是你当前正在用的浏览器 profile，不是新开 profile；登录状态、书签和历史不会改变。
      - 新版 Edge / Chrome 启用应用绑定加密时会被直接拒绝，并提示改用下面的登录窗口。
      - 点击“先不关了”可以取消读取。
-  2. **打开登录窗口（新版浏览器推荐）**：点“打开登录窗口”，应用会启动一个独立的 Edge/Chrome 窗口（`data/browser-profile`）。在这个窗口登录 YouTube / Bilibili，登录后关闭它，应用会自动保存 `data/cookies.txt` 并切换到文件模式，无需再次点击“读取当前浏览器登录”。
+  2. **打开登录窗口（新版浏览器推荐）**：点“打开登录窗口”，应用会启动一个独立的 Edge/Chrome 窗口（`data/browser-profile`）。在这个窗口登录 YouTube 等需要 Cookie 的站点，登录后关闭它，应用会自动保存 `data/cookies.txt` 并切换到文件模式，无需再次点击“读取当前浏览器登录”。
   3. **导入 cookies.txt（备选）**：点击“导入 cookies.txt”，选择用 Get cookies.txt LOCALLY 导出的 Netscape 格式文件，自动保存到 `data/cookies.txt`。
   - 环境变量仍可使用 `ROAST_COOKIES_MODE=edge/chrome/firefox/managed/file`；网页设置页展示的是上面这种更省事的方式。
 - YouTube 有时只返回 storyboard 图片格式。根因通常是 yt-dlp 没能解开 YouTube 的 JS `n` 挑战。应用会自动寻找本机的 Node.js（包括 DeepSeek Harness 自带的 node.exe，也可用 `ROAST_NODE_PATH` 指定），并把 `--js-runtimes node:<路径>` 传给 yt-dlp；同时安装 `yt-dlp-ejs` 来执行挑战求解。js 运行时日志会直接写进任务日志。
