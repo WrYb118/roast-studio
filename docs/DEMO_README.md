@@ -4,7 +4,7 @@
 
 - 演示视频：https://www.youtube.com/watch?v=Gm7CT30D7Jw
 - 实际处理范围：视频前 2 分钟（120 秒）
-- 生成方式：本地汉化工坊实际运行；源语言为平台英文字幕，任务号 `6dbab31d2a`
+- 生成方式：本地汉化工坊实际运行；源语言为平台英文字幕，任务号 `e1439e83f4`
 - 页面功能：视频字幕叠加、双语脚本、术语表、质量检查、诊断记录、字幕导出 SRT / VTT / ASS
 - 静态页不提供新任务、链接解析、OCR、Whisper 或视频烧录
 
@@ -20,4 +20,4 @@
 
 ## 更新演示内容
 
-`demo-data.js` 来自任务 `6dbab31d2a` 的实际结果；视频片段 `assets/demo-first2min.mp4` 是同一视频的前 2 分钟，仅用于功能演示，版权归原作者 NationSquid。
+`demo-data.js` 来自任务 `e1439e83f4` 的实际结果；视频片段 `assets/demo-first2min.mp4` 是同一视频的前 2 分钟，仅用于功能演示，版权归原作者 NationSquid。
