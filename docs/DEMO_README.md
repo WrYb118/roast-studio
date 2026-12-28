@@ -14,7 +14,7 @@
 
 - Source: `Deploy from a branch`
 - Branch: `main`
-- Folder: `/web-demo`
+- Folder: `/docs`
 
 页面地址：https://wryb118.github.io/roast-studio/
 
