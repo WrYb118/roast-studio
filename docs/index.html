@@ -8,7 +8,7 @@
   <title>汉化工坊 · 在线体验版</title>
   <script>try{document.documentElement.dataset.theme=window.localStorage.getItem('subtitleTheme')==='light'?'light':'dark';}catch(e){}</script>
   <link rel="icon" href="favicon.ico">
-  <link rel="stylesheet" href="demo.css?v=20261228-demoflow">
+  <link rel="stylesheet" href="demo.css?v=20261228-demolabel">
 </head>
 <body>
   <header class="topbar">
@@ -115,6 +115,8 @@
     </aside>
 
     <section class="workspace">
+      <div class="workspace-notice"><span class="notice-pill">演示视频</span><span>右侧展示的是前 2 分钟演示片段与实际运行结果，不会提交新任务。</span></div>
+
       <section class="workspace-view welcome-panel" id="welcomeView">
         <div class="welcome-copy">
           <div class="eyebrow"><span class="eyebrow-num">ACTUAL TEST</span> · FIRST 2 MINUTES</div>
@@ -133,7 +135,7 @@
         </div>
         <div class="welcome-media">
           <img src="assets/poster.jpg" alt="The Year the 2000s Ended 视频封面">
-          <div class="welcome-media-label">前 2 分钟 · 演示片段</div>
+          <div class="welcome-media-label">演示视频 · 前 2 分钟</div>
         </div>
       </section>
 
@@ -189,11 +191,12 @@
               <span class="card-eyebrow">LIVE PREVIEW · DEMO CLIP</span>
               <h2>前 2 分钟 · 双语字幕预览</h2>
             </div>
-            <span class="pill">字幕叠加由页面实时同步</span>
+            <span class="pill demo-pill">演示视频</span>
           </div>
 
           <div class="player-shell" id="playerShell">
             <div class="player-frame">
+              <span class="player-demo-badge">演示视频</span>
               <video id="demoVideo" src="assets/demo-first2min.mp4" poster="assets/poster.jpg" preload="metadata" playsinline></video>
               <div class="player-poster" id="playerPoster">
                 <img src="assets/poster.jpg" alt="The Year the 2000s Ended 视频封面">
@@ -307,6 +310,6 @@
   </footer>
 
   <script src="demo-data.js"></script>
-  <script src="demo.js?v=20261228-demoflow"></script>
+  <script src="demo.js?v=20261228-demolabel"></script>
 </body>
 </html>
