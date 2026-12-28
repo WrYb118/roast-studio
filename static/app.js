@@ -1557,8 +1557,8 @@
       return;
     }
     captureBrowserRow.hidden = false;
-    captureBrowserBtnText.textContent = `读取当前 ${info.label} 登录（无需重新登录）`;
-    captureBrowserNote.textContent = `需完全关闭 ${info.label}；新版浏览器限制读取时，请改用“打开登录窗口”。`;
+    captureBrowserBtnText.textContent = `读取当前 ${info.label} 登录（自动关闭浏览器）`;
+    captureBrowserNote.textContent = `点击后会自动关闭 ${info.label} 并清除后台进程；新版浏览器限制读取时，请改用“打开登录窗口”。`;
   }
 
   async function handleCaptureBrowser() {
@@ -1572,9 +1572,9 @@
       });
       const label = data.label || info.label;
       captureStepBrowser.textContent = label;
-      captureModalTitle.textContent = `请现在关闭 ${label}`;
-      captureModalText.textContent = `应用已经准备好读取当前 ${label} 的登录状态（不需要重新登录）。请关闭所有 ${label} 窗口；如果托盘里还有后台图标，也右键退出。关闭后约 3–8 秒，页面会自动重新打开。`;
-      captureModalStatus.textContent = '正在等待浏览器关闭…';
+      captureModalTitle.textContent = `正在自动关闭 ${label}`;
+      captureModalText.textContent = `应用会自动关闭所有 ${label} 窗口和后台进程，然后读取登录状态并重新打开工作台。请先保存浏览器里未提交的内容。`;
+      captureModalStatus.textContent = '正在自动关闭浏览器并读取…';
       captureModal.hidden = false;
       document.body.classList.add('modal-open');
     } catch (error) {

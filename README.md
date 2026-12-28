@@ -20,7 +20,7 @@
 
 不需要安装 Python：
 
-1. 打开 [GitHub Releases](https://github.com/WrYb118/roast-studio/releases/latest)，下载 `HanhuaStudio-Windows-x64-v0.1.2.zip`。
+1. 打开 [GitHub Releases](https://github.com/WrYb118/roast-studio/releases/latest)，下载 `HanhuaStudio-Windows-x64-v0.1.3.zip`。
 2. 完整解压。
 3. 双击 `汉化工坊.exe`，程序会自动打开本地工作台。
 4. 首次使用时在右上角设置里填写自己的模型 API。
@@ -44,7 +44,7 @@ python -m pip install -r requirements-build.txt
 python packaging/build_windows.py
 ```
 
-产物位于 `dist/HanhuaStudio-Windows-x64-v0.1.2.zip`。打包脚本会下载官方 Node.js 运行时、构建 PyInstaller onedir、复制许可证/说明文件并生成 SHA256 校验文件。构建产物不提交到 Git。
+产物位于 `dist/HanhuaStudio-Windows-x64-v0.1.3.zip`。打包脚本会下载官方 Node.js 运行时、构建 PyInstaller onedir、复制许可证/说明文件并生成 SHA256 校验文件。构建产物不提交到 Git。
 
 进入页面后：
 
@@ -99,7 +99,7 @@ python packaging/build_windows.py
   - 导出字幕：纯译文 SRT、双语 SRT、VTT、ASS、双语 ASS，以及打包 ZIP；ASS 的 PlayRes 与视频分辨率一致，样式跟随字幕样式面板。
   - 导出视频：中文硬字幕 MP4、中文+原文双语硬字幕 MP4；样式改动或译文人工修改会清除旧的视频缓存，重新导出时按最新内容渲染。
 - 模型设置：支持 OpenAI、DeepSeek、通义千问（兼容模式）和任意自定义 OpenAI 兼容接口。
-- 登录状态：Bilibili 链接不使用 Cookies 配置；旧版浏览器可以从当前 Chrome/Edge 读取 YouTube 登录 cookies（关闭浏览器后自动完成并重开页面）；新版 Chromium 可能启用应用绑定 Cookie 加密，直接读取会被系统拒绝。遇到这种情况请用“打开登录窗口”登录 YouTube 一次：关闭该窗口后应用会自动把登录状态保存到 `data/cookies.txt`。也可直接导入 cookies.txt。
+- 登录状态：Bilibili 链接不使用 Cookies 配置；旧版浏览器可以从当前 Chrome/Edge 读取 YouTube 登录 cookies（点击后自动关闭浏览器、清理后台进程，读取完再重开页面）；新版 Chromium 可能启用应用绑定 Cookie 加密，直接读取会被系统拒绝。遇到这种情况请用“打开登录窗口”登录 YouTube 一次：关闭该窗口后应用会自动把登录状态保存到 `data/cookies.txt`。也可直接导入 cookies.txt。
 - API Key 只保存在本机 `data/settings.json`，页面只会拿到打码提示；也可以用环境变量提供。
 
 ## 配置真实 API
@@ -143,7 +143,7 @@ python app.py
 - 本地视频里有文本字幕轨时会直接使用；图像字幕轨（PGS / DVD 字幕等）无法转成文本，会自动改为本地语音识别。画面里烧死的硬字幕目前仍不做 OCR。
 - 导入的本地视频保存在 `data/uploads/`，模型缓存在 `data/models/`，两者都在 `.gitignore` 里；翻译/校对时只把提取出的文本发送给模型 API，视频和音频文件留在本机（本地 Whisper 在无字幕时也不需要上传音频）。
 - YouTube 等站点触发登录或机器人校验时，设置里有几种简化方式，均不用填文件路径：
-  1. **读取当前浏览器登录（旧版浏览器）**：在设置里点“读取当前 Chrome / Edge 登录（无需重新登录）”，会弹出“请现在关闭浏览器”。完全关闭所有窗口（如果托盘里还有后台图标，也右键退出）后，应用会读取当前登录并保存到 `data/cookies.txt`，然后自动重新打开浏览器回到工作台。读取只发生一次；后续任务直接使用 cookies 文件。
+  1. **读取当前浏览器登录（旧版浏览器）**：在设置里点“读取当前 Chrome / Edge 登录（自动关闭浏览器）”，应用会自动关闭所有浏览器窗口并清理后台进程，读取当前登录并保存到 `data/cookies.txt`，然后重新打开浏览器回到工作台。请先保存浏览器里未提交的内容。读取只发生一次；后续任务直接使用 cookies 文件。
      - 这里读取的是你当前正在用的浏览器 profile，不是新开 profile；登录状态、书签和历史不会改变。
      - 新版 Edge / Chrome 启用应用绑定加密时会被直接拒绝，并提示改用下面的登录窗口。
      - 点击“先不关了”可以取消读取。

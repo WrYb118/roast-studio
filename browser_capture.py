@@ -21,6 +21,7 @@ from browser_session import (
     browser_executable,
     browser_has_visible_window,
     browser_label,
+    close_browser,
     is_browser_running,
     managed_profile_dir,
     open_url_in_browser,
@@ -247,7 +248,7 @@ def arm_capture(browser_key: str, app_url: str) -> dict:
             "state": "armed",
             "browser": browser_key,
             "label": label,
-            "message": f"等待关闭 {label}；关闭所有 {label} 窗口后会自动读取登录状态并重新打开页面。",
+            "message": f"正在自动关闭 {label} 并读取登录状态；完成后会自动重新打开页面。",
             "updated_at": _now(),
         })
         thread = threading.Thread(
@@ -279,6 +280,12 @@ def _reopen(browser_key: str, app_url: str) -> None:
 
 def _watch_and_capture(browser_key: str, app_url: str, generation: int) -> None:
     label = browser_label(browser_key)
+    # The user explicitly asked to read the current browser login: close all
+    # windows/background processes automatically, then read the cookie DB.
+    time.sleep(0.9)
+    if not _is_current(generation):
+        return
+    close_browser(browser_key)
     deadline = time.monotonic() + WAIT_FOR_CLOSE_SECONDS
     while time.monotonic() < deadline:
         if not _is_current(generation):

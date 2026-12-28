@@ -12,6 +12,7 @@ import io
 import os
 import shutil
 import subprocess
+import time
 from pathlib import Path
 from ctypes import wintypes
 
@@ -125,12 +126,9 @@ def browser_has_visible_window(browser_key: str) -> bool:
     return found
 
 
-def terminate_browser_background(browser_key: str) -> None:
-    """Terminate leftover browser background processes after all windows closed."""
+def terminate_browser(browser_key: str) -> None:
     image = {"chrome": "chrome.exe", "edge": "msedge.exe"}.get(browser_key)
     if not image or os.name != "nt":
-        return
-    if browser_has_visible_window(browser_key):
         return
     subprocess.run(
         ["taskkill", "/IM", image, "/F"],
@@ -139,6 +137,37 @@ def terminate_browser_background(browser_key: str) -> None:
         timeout=12,
         check=False,
     )
+
+
+def close_browser(browser_key: str) -> None:
+    """Close all browser windows/background processes for a cookie capture."""
+    image = {"chrome": "chrome.exe", "edge": "msedge.exe"}.get(browser_key)
+    if not image or os.name != "nt":
+        return
+    # Try a graceful close first so Chrome can save its session; force-kill
+    # residual background processes that otherwise keep the cookie DB locked.
+    subprocess.run(
+        ["taskkill", "/IM", image],
+        stdout=subprocess.DEVNULL,
+        stderr=subprocess.DEVNULL,
+        timeout=12,
+        check=False,
+    )
+    for _ in range(12):
+        if not is_browser_running(browser_key):
+            break
+        time.sleep(0.1)
+    terminate_browser(browser_key)
+
+
+def terminate_browser_background(browser_key: str) -> None:
+    """Terminate leftover browser background processes after all windows closed."""
+    image = {"chrome": "chrome.exe", "edge": "msedge.exe"}.get(browser_key)
+    if not image or os.name != "nt":
+        return
+    if browser_has_visible_window(browser_key):
+        return
+    terminate_browser(browser_key)
 
 
 def is_browser_running(browser_key: str) -> bool:
