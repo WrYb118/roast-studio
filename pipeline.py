@@ -213,11 +213,18 @@ def run_pipeline(job_id: str, manager: JobManager) -> None:
                     meta["duration"] = min(float(meta.get("duration") or limit_seconds), float(limit_seconds))
 
             if source.get("source_kind") in {"asr", "local_asr"}:
-                units = resegment_asr_source(
-                    client, source,
-                    lambda message, level="info": manager.log(job_id, message, level),
-                )
-                source["units"] = units
+                if source.get("word_segmented"):
+                    manager.log(
+                        job_id,
+                        "使用 Whisper 词级时间戳切分 ASR 句子，跳过语言模型重分句。",
+                    )
+                    units = source.get("units") or units
+                else:
+                    units = resegment_asr_source(
+                        client, source,
+                        lambda message, level="info": manager.log(job_id, message, level),
+                    )
+                    source["units"] = units
 
             if video_path is not None:
                 if meta.get("video_width") and meta.get("video_height"):
@@ -395,6 +402,9 @@ def run_pipeline(job_id: str, manager: JobManager) -> None:
                     **({
                         "source_cues": unit.get("source_cues") or [],
                     } if preserve_source_cues and unit.get("source_cues") else {}),
+                    **({
+                        "word_timings": unit.get("word_timings") or [],
+                    } if unit.get("word_timings") else {}),
                 }
                 for unit in units
             ]
@@ -421,20 +431,29 @@ def run_pipeline(job_id: str, manager: JobManager) -> None:
                 units, final_map, layout, meta.get("duration") or None,
                 preserve_source_cues=use_source_cue_timing,
             )
-            result["timing_mode"] = "source_cues" if use_source_cue_timing else "unit_proportional"
+            result["timing_mode"] = (
+                "source_cues" if use_source_cue_timing
+                else ("word_timed" if source.get("word_segmented") else "unit_proportional")
+            )
             if demo:
                 _pause(0.30)
             manager.log(
                 job_id,
                 f"对轴完成：{len(cues)} 条字幕（"
-                + ("按原字幕切换时间分组" if use_source_cue_timing else "单句切分")
+                + ("按原字幕切换时间分组" if use_source_cue_timing else (
+                    "词级时间切分" if source.get("word_segmented") else "单句切分"
+                ))
                 + f"，每块 ≤{layout.get('max_cue_chars', layout['max_line_chars'] * layout['max_lines'])} 字，"
                 f"每行 ≤{layout['max_line_chars']} 字，最多 {layout['max_lines']} 行，"
                 f"阅读速度上限 {layout['max_cps']} 字/秒）",
             )
         manager.stage_done(
             job_id, "timing",
-            f"{len(cues)} 条字幕 · " + ("原字幕切换" if use_source_cue_timing else "单句切分"),
+            f"{len(cues)} 条字幕 · " + (
+                "原字幕切换" if use_source_cue_timing else (
+                    "词级时间切分" if source.get("word_segmented") else "单句切分"
+                )
+            ),
         )
 
         # ASR tasks use the local forced aligner by default. The aligner gets
@@ -444,7 +463,7 @@ def run_pipeline(job_id: str, manager: JobManager) -> None:
         auto_align = os.environ.get("ROAST_AUTO_AI_ALIGN", "1").strip().lower() not in {
             "0", "false", "no", "off", "disabled",
         }
-        if auto_align and not demo and source_kind in {"asr", "local_asr"}:
+        if auto_align and not demo and source_kind in {"asr", "local_asr"} and not source.get("word_segmented"):
             result["units"] = unit_rows
             result["meta"] = meta
             result["cues"] = cues

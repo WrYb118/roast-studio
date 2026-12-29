@@ -9,6 +9,7 @@ from pathlib import Path
 
 import imageio_ffmpeg
 
+from asr_segmentation import segment_asr_words, word_cues_to_units
 from media import (
     MediaError, cues_to_units, group_cues_to_units, parse_asr_payload, parse_timed_text,
 )
@@ -181,8 +182,10 @@ def transcribe_with_local_whisper(wav_path: Path, duration: float, settings: dic
             vad_filter=True,
             beam_size=5,
             condition_on_previous_text=True,
+            word_timestamps=True,
         )
         output: list[dict] = []
+        word_output: list[dict] = []
         last_reported = 0.0
         total = float(getattr(info, "duration", 0) or duration or 0)
         for segment in segments:
@@ -192,6 +195,16 @@ def transcribe_with_local_whisper(wav_path: Path, duration: float, settings: dic
             start = float(segment.start)
             end = float(segment.end)
             output.append({"start": start, "end": end, "text": text})
+            for word in (getattr(segment, "words", None) or []):
+                word_text = str(getattr(word, "word", "") or "").strip()
+                word_start = float(getattr(word, "start", 0.0) or 0.0)
+                word_end = float(getattr(word, "end", word_start) or word_start)
+                if word_text and word_end > word_start:
+                    word_output.append({
+                        "start": round(word_start, 3),
+                        "end": round(word_end, 3),
+                        "text": word_text,
+                    })
             if end - last_reported >= 30:
                 percent = int(min(99, end / total * 100)) if total else 0
                 log(f"本地语音识别进度约 {percent}%（{int(end // 60)}:{int(end % 60):02d}）")
@@ -202,7 +215,12 @@ def transcribe_with_local_whisper(wav_path: Path, duration: float, settings: dic
         raise MediaError("本地语音识别没有返回文本")
     language = getattr(info, "language", "") or ""
     log(f"本地语音识别完成：{len(output)} 条片段，检测语言 {language or '未知'}")
-    return {"segments": output, "text": "\n".join(item["text"] for item in output), "language": language}
+    return {
+        "segments": output,
+        "text": "\n".join(item["text"] for item in output),
+        "language": language,
+        "words": word_output,
+    }
 
 
 def trim_media_file(file_path: Path, output_path: Path, seconds: float) -> Path:
@@ -314,24 +332,42 @@ def fetch_local_source(file_path: Path, workdir: Path, settings: dict, log, tran
                 log(f"本地语音识别失败（{exc}），尝试调用设置里的云端 ASR…", "warning")
                 payload = transcribe_fn(wav_path)
                 detected_language = str(payload.get("language") or "") if isinstance(payload, dict) else ""
-            cues = parse_asr_payload(payload, duration)
+            word_cues = segment_asr_words(
+                (payload.get("words") if isinstance(payload, dict) else None) or [],
+                duration,
+            )
+            word_segmented = bool(word_cues)
+            if word_cues:
+                cues = word_cues
+                units = word_cues_to_units(cues)
+            else:
+                cues = parse_asr_payload(payload, duration)
+                units = group_cues_to_units(cues)
             if duration <= 0 and cues:
                 duration = max(cue["end"] for cue in cues)
                 meta["duration"] = duration
-            units = group_cues_to_units(cues)
             if not units:
                 raise MediaError("语音识别没有得到可用文本")
-            meta["source_label"] = (
+            source_label = (
                 "本地视频 · 语音识别（本地 Whisper）"
                 if used_local else "本地视频 · 云端语音识别 ASR"
             )
-            log(f"语音识别完成，得到 {len(cues)} 条片段，整理为 {len(units)} 个翻译单元。")
+            if word_segmented:
+                source_label += " · 词级时间"
+            meta["source_label"] = source_label
+            log(
+                f"语音识别完成，得到 {len(cues)} 条片段，"
+                f"整理为 {len(units)} 个翻译单元"
+                + ("（按词级时间戳切分）。" if word_segmented else "。")
+            )
             return {
                 "meta": meta,
                 "language": detected_language,
                 "source_kind": "local_asr",
                 "units": units,
                 "raw_cues": cues,
+                "raw_words": (payload.get("words") if isinstance(payload, dict) else []) or [],
+                "word_segmented": word_segmented,
                 "raw_cue_count": len(cues),
             }
         except Exception as exc:

@@ -18,6 +18,131 @@ _ABBREVIATIONS = re.compile(
 )
 
 
+def _word_text(item: dict) -> str:
+    return re.sub(r"\s+", " ", str(item.get("word") or item.get("text") or "")).strip()
+
+
+def _words_text(words: list[dict]) -> str:
+    text = re.sub(r"\s+", " ", " ".join(_word_text(item) for item in words)).strip()
+    return re.sub(
+        r"(?<=[\u3040-\u30ff\u3400-\u9fff\uac00-\ud7af])\s+"
+        r"(?=[\u3040-\u30ff\u3400-\u9fff\uac00-\ud7af])",
+        "",
+        text,
+    )
+
+
+def _ends_sentence(text: str) -> bool:
+    return bool(re.search(r'[.!?。！？…]["\')\]]*$', (text or "").strip()))
+
+
+def _ends_clause(text: str) -> bool:
+    return bool(re.search(r'[,;:，；：]["\')\]]*$', (text or "").strip()))
+
+
+def segment_asr_words(words: list[dict], duration: float | None = None) -> list[dict]:
+    """Build sentence-like cues from Whisper word timestamps.
+
+    Word timestamps are the primary timing source for local ASR: sentence
+    punctuation and long speaker pauses decide cue boundaries, so cue times
+    follow the original speech instead of an even split of a long segment.
+    """
+    cleaned: list[dict] = []
+    for item in words or []:
+        text = _word_text(item)
+        if not text:
+            continue
+        try:
+            start = float(item.get("start") or 0.0)
+            end = float(item.get("end") or start)
+        except (TypeError, ValueError):
+            continue
+        if end <= start:
+            continue
+        cleaned.append({"start": start, "end": end, "text": text})
+    if not cleaned:
+        return []
+
+    groups: list[list[dict]] = []
+    current: list[dict] = []
+    for index, word in enumerate(cleaned):
+        if current:
+            previous = current[-1]
+            duration_so_far = word["end"] - current[0]["start"]
+            gap = word["start"] - previous["end"]
+            text = _words_text(current)
+            numeric_continuation = bool(re.fullmatch(r"[\d.,:/\\-]+", _word_text(word)))
+            clause_break = (
+                _ends_clause(text)
+                and not numeric_continuation
+                and (
+                    len(current) >= 5
+                    or (len(current) >= 3 and duration_so_far >= 3.0)
+                )
+            )
+            boundary = (
+                _ends_sentence(text)
+                or clause_break
+                or (gap >= 0.75 and duration_so_far >= 1.0)
+                or len(current) >= 40
+                or duration_so_far >= 16.0
+            )
+            if boundary:
+                groups.append(current)
+                current = []
+        current.append(word)
+    if current:
+        groups.append(current)
+
+    cues: list[dict] = []
+    for group in groups:
+        text = _words_text(group)
+        if not text:
+            continue
+        cues.append({
+            "start": round(group[0]["start"], 3),
+            "end": round(group[-1]["end"], 3),
+            "text": text,
+            "words": [
+                {"start": round(item["start"], 3), "end": round(item["end"], 3), "text": item["text"]}
+                for item in group
+            ],
+        })
+    return cues
+
+
+def word_cues_to_units(cues: list[dict]) -> list[dict]:
+    """One source cue per translation unit, keeping word timing for split cues."""
+    units: list[dict] = []
+    for cue in cues or []:
+        try:
+            start = float(cue.get("start") or 0.0)
+            end = float(cue.get("end") or 0.0)
+        except (TypeError, ValueError):
+            continue
+        text = str(cue.get("text") or "").strip()
+        if not text or end <= start:
+            continue
+        words = [
+            {
+                "start": float(item.get("start") or 0.0),
+                "end": float(item.get("end") or 0.0),
+                "text": str(item.get("text") or ""),
+            }
+            for item in (cue.get("words") or [])
+            if str(item.get("text") or "").strip()
+        ]
+        units.append({
+            "id": f"u{len(units) + 1}",
+            "start": start,
+            "end": end,
+            "text": text,
+            "source_cues": [{"start": start, "end": end, "text": text}],
+            **({"word_timings": words} if words else {}),
+        })
+    return units
+
+
 def _split_text_sentences(text: str) -> list[str]:
     """Split a long ASR segment at clear sentence punctuation only."""
     clean = re.sub(r"\s+", " ", str(text or "")).strip()

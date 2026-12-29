@@ -16,6 +16,7 @@ from urllib.parse import parse_qsl, urlencode, urlparse, urlunparse
 import imageio_ffmpeg
 import requests
 
+from asr_segmentation import segment_asr_words, word_cues_to_units
 from browser_session import (
     BrowserSessionError,
     cookie_database_path,
@@ -804,20 +805,36 @@ def fetch_source(url: str, workdir: Path, settings: dict, log, transcribe_fn,
                 detected_language = str(payload.get("language") or "") if isinstance(payload, dict) else ""
             except Exception as cloud_exc:
                 raise MediaError(f"本地与云端语音识别都失败：{cloud_exc}") from cloud_exc
-        cues = parse_asr_payload(payload, meta["duration"])
+        word_cues = segment_asr_words(
+            (payload.get("words") if isinstance(payload, dict) else None) or [],
+            meta["duration"],
+        )
+        word_segmented = bool(word_cues)
+        if word_cues:
+            cues = word_cues
+            units = word_cues_to_units(cues)
+        else:
+            cues = parse_asr_payload(payload, meta["duration"])
+            units = group_cues_to_units(cues)
         if not meta["duration"] and cues:
             meta["duration"] = max(cue["end"] for cue in cues)
-        units = group_cues_to_units(cues)
         if not units:
             raise MediaError("语音识别没有返回可用文本")
         meta["source_label"] = "本地语音识别（Whisper）" if used_local else "云端语音识别 ASR"
-        log(f"语音识别完成，得到 {len(cues)} 条时间片段，整理为 {len(units)} 个翻译单元。")
+        if word_segmented:
+            meta["source_label"] += " · 词级时间"
+        log(
+            f"语音识别完成，得到 {len(cues)} 条时间片段，整理为 {len(units)} 个翻译单元"
+            + ("（按词级时间戳切分）。" if word_segmented else "。")
+        )
         return {
             "meta": meta,
             "language": detected_language or info.get("language") or "",
             "source_kind": "asr",
             "units": units,
             "raw_cues": cues,
+            "raw_words": (payload.get("words") if isinstance(payload, dict) else []) or [],
+            "word_segmented": word_segmented,
             "raw_cue_count": len(cues),
         }
     except Exception as exc:

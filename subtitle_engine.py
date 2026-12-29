@@ -29,6 +29,11 @@ DEFAULT_LAYOUT = {
     "gap": 0.06,
 }
 
+# Word-timed ASR subtitles can end a few milliseconds before the next spoken
+# word/breath while the viewer is still reading. Give them a short linger tail,
+# bounded by the next cue so the timeline never overlaps.
+WORD_TAIL_PADDING = 0.18
+
 SUBTITLE_FONTS = ("Microsoft YaHei", "SimHei", "SimSun", "KaiTi")
 DEFAULT_SUBTITLE_STYLE = {
     "font_family": "Microsoft YaHei",
@@ -236,56 +241,49 @@ def wrap_lines(text: str, layout: dict | None = None) -> list[str]:
 
 
 def _hard_split(text: str, max_width: float) -> list[str]:
-    """Split a clause that is longer than one cue's full width."""
+    """Split a long clause at word boundaries, never inside a jieba token."""
     text = _clean(text)
     if display_width(text) <= max_width:
         return [text]
+    tokens = [token for token in (jieba.lcut(text, cut_all=False) if jieba is not None else list(text)) if token]
     pieces: list[str] = []
-    buffer = ""
+    current: list[str] = []
 
-    def push_buffer() -> None:
-        nonlocal buffer
-        if buffer.strip():
-            pieces.append(buffer.strip())
-        buffer = ""
+    def current_text() -> str:
+        return "".join(current).strip()
 
-    def push_chars(segment: str) -> None:
-        nonlocal buffer
-        for ch in segment:
-            if display_width(buffer + ch) > max_width and buffer:
-                if ch in NO_LINE_START:
-                    # Move the previous character with the punctuation so a
-                    # line neither starts with punctuation nor exceeds width.
-                    tail = buffer[-1]
-                    buffer = buffer[:-1]
-                    push_buffer()
-                    buffer = (tail + ch).lstrip()
-                else:
-                    push_buffer()
-                    buffer = ch.lstrip()
-            else:
-                buffer += ch
+    def flush() -> None:
+        text_value = current_text()
+        if text_value:
+            pieces.append(text_value)
+        current.clear()
 
-    tokens = jieba.lcut(text, cut_all=False) if jieba is not None else list(text)
     for token in tokens:
         if not token:
             continue
-        if display_width(buffer + token) <= max_width:
-            buffer += token
-        elif token in NO_LINE_START and buffer:
-            # Keep punctuation off the start of the next line while also
-            # respecting the width limit.
-            tail = buffer[-1]
-            buffer = buffer[:-1]
-            push_buffer()
-            buffer = (tail + token).lstrip()
-        elif display_width(token) <= max_width:
-            push_buffer()
-            buffer = token
-        else:
-            push_buffer()
-            push_chars(token)
-    push_buffer()
+        if display_width(current_text() + token) <= max_width:
+            current.append(token)
+            continue
+        if token in NO_LINE_START and current:
+            # Keep punctuation with the preceding whole word. The old
+            # implementation moved only the previous character, which could
+            # split words such as 起因 into 起 / 因.
+            previous = current.pop()
+            flush()
+            current.extend([previous, token])
+            continue
+        if display_width(token) <= max_width:
+            flush()
+            current.append(token)
+            continue
+        # A single token wider than a cue (usually a long Latin token): only
+        # this rare fallback is allowed to split by character.
+        flush()
+        for char in token:
+            if current and display_width(current_text() + char) > max_width:
+                flush()
+            current.append(char)
+    flush()
     return pieces or [text]
 
 
@@ -345,7 +343,13 @@ def _split_sentence_into_cues(sentence: str, max_width: float) -> list[str]:
         clause = clause.strip()
         if not clause:
             continue
-        if display_width(clause) > max_width:
+        # Keep a whole clause when it is only slightly wider than one cue.
+        # Cutting at the comma is semantically better than cutting inside a
+        # short word such as 起因.
+        clause_limit = max_width + (
+            max(1.0, max_width * 0.08) if len(raw_clauses) > 1 else 0.0
+        )
+        if display_width(clause) > clause_limit:
             pieces.extend(_hard_split(clause, max_width))
         else:
             pieces.append(clause)
@@ -439,6 +443,81 @@ def _flags_for_cue(cue: dict, layout: dict) -> list[dict]:
     return flags
 
 
+def _partition_weight_ranges(item_weights: list[float], group_weights: list[float]) -> list[tuple[int, int]] | None:
+    n = len(item_weights)
+    k = len(group_weights)
+    if n < k or k <= 0:
+        return None
+    if k == 1:
+        return [(0, n)]
+    total_item = sum(item_weights) or 1.0
+    total_group = sum(group_weights) or 1.0
+    prefix = [0.0]
+    for weight in item_weights:
+        prefix.append(prefix[-1] + weight)
+    inf = float("inf")
+    cost = [[inf] * (k + 1) for _ in range(n + 1)]
+    previous = [[-1] * (k + 1) for _ in range(n + 1)]
+    cost[0][0] = 0.0
+    for i in range(1, n + 1):
+        for j in range(1, min(k, i) + 1):
+            for i0 in range(j - 1, i):
+                if cost[i0][j - 1] == inf:
+                    continue
+                share = (prefix[i] - prefix[i0]) / total_item
+                target = group_weights[j - 1] / total_group
+                value = cost[i0][j - 1] + abs(share - target)
+                if value < cost[i][j]:
+                    cost[i][j] = value
+                    previous[i][j] = i0
+    if cost[n][k] == inf:
+        return None
+    ranges: list[tuple[int, int]] = []
+    i, j = n, k
+    while j > 0:
+        i0 = previous[i][j]
+        if i0 < 0:
+            return None
+        ranges.append((i0, i))
+        i, j = i0, j - 1
+    ranges.reverse()
+    return ranges
+
+
+def _word_timing_hints(words: list[dict] | None, chunks: list[str], gap: float) -> list[dict] | None:
+    """Split target chunks at real source-word boundaries, preserving pauses."""
+    if not words or len(chunks) <= 1:
+        return None
+    normalized: list[tuple[float, float]] = []
+    for word in words:
+        try:
+            start = float(word.get("start"))
+            end = float(word.get("end"))
+        except (AttributeError, TypeError, ValueError):
+            continue
+        if end > start:
+            normalized.append((start, end))
+    if len(normalized) < len(chunks):
+        return None
+    normalized.sort(key=lambda item: (item[0], item[1]))
+    weights = [max(0.05, end - start) for start, end in normalized]
+    chunk_weights = [max(display_width(chunk), 0.5) for chunk in chunks]
+    ranges = _partition_weight_ranges(weights, chunk_weights)
+    if not ranges:
+        return None
+    hints: list[dict] = []
+    for first, last in ranges:
+        group = normalized[first:last]
+        if not group:
+            return None
+        start = max(0.0, group[0][0])
+        end = group[-1][1]
+        if end <= start + 0.02:
+            return None
+        hints.append({"start": round(start, 3), "end": round(end, 3)})
+    return hints
+
+
 def build_cues(units: list[dict], final_map: dict[str, str], layout: dict | None = None,
                video_duration: float | None = None,
                unit_cue_times: dict[str, list[dict]] | None = None) -> list[dict]:
@@ -473,6 +552,10 @@ def build_cues(units: list[dict], final_map: dict[str, str], layout: dict | None
                 parsed_hints.append((hint_start, hint_end))
             if len(parsed_hints) == len(chunks):
                 hint_spans = parsed_hints
+        if hint_spans is None:
+            word_hints = _word_timing_hints(unit.get("word_timings"), chunks, cfg["gap"])
+            if word_hints:
+                hint_spans = [(hint["start"], hint["end"]) for hint in word_hints]
         if hint_spans is not None:
             for i, chunk in enumerate(chunks):
                 start = max(0.0, hint_spans[i][0])
@@ -546,6 +629,20 @@ def build_cues(units: list[dict], final_map: dict[str, str], layout: dict | None
                 limit = (video_duration if limit is None else min(limit, video_duration))
             if limit is None or limit >= minimum_end:
                 cue["end"] = minimum_end
+
+    # Word-timed ASR cues should linger briefly after the last spoken word.
+    # The extension uses only free time before the next cue, never moving it.
+    unit_by_id = {str(unit.get("id")): unit for unit in units}
+    for i, cue in enumerate(cues):
+        unit = unit_by_id.get(str(cue.get("unit_id")))
+        if not unit or not unit.get("word_timings"):
+            continue
+        limit = float(cue["end"]) + WORD_TAIL_PADDING
+        if i + 1 < len(cues):
+            limit = min(limit, float(cues[i + 1]["start"]) - cfg["gap"])
+        if video_duration:
+            limit = min(limit, float(video_duration))
+        cue["end"] = max(float(cue["end"]), min(limit, float(cue["end"]) + WORD_TAIL_PADDING))
 
     for i, cue in enumerate(cues):
         cue["id"] = f"c{i + 1}"

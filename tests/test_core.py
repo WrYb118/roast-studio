@@ -19,7 +19,7 @@ if str(ROOT) not in sys.path:
     sys.path.insert(0, str(ROOT))
 
 import ai_alignment
-from asr_segmentation import resegment_asr_source
+from asr_segmentation import resegment_asr_source, segment_asr_words, word_cues_to_units
 from media import (
     MediaError,
     cues_to_units,
@@ -47,6 +47,7 @@ from review_triage import build_review_triage, select_review_candidates
 from translation_memory import load_translation_memory, retrieve_examples
 from subtitle_engine import (
     DEFAULT_LAYOUT,
+    _word_timing_hints,
     DEFAULT_SUBTITLE_STYLE,
     build_cues,
     build_timing_cues,
@@ -59,6 +60,7 @@ from subtitle_engine import (
     normalize_subtitle_style,
     qa_report,
     split_sentences,
+    split_text_chunks,
     to_ass,
     to_srt,
     to_vtt,
@@ -252,6 +254,37 @@ class SubtitleEngineTests(unittest.TestCase):
         self.assertAlmostEqual(hints[0]["end"], 1.0, places=2)
         self.assertAlmostEqual(hints[1]["end"], 3.5, places=2)
         self.assertNotAlmostEqual(hints[1]["end"] - hints[1]["start"], 4.5 / 3, places=1)
+
+    def test_word_timed_cues_linger_without_overlap(self) -> None:
+        units = [
+            {
+                "id": "u1", "start": 0.0, "end": 1.5, "text": "source one",
+                "word_timings": [
+                    {"start": 0.0, "end": 0.5, "text": "source"},
+                    {"start": 0.5, "end": 1.5, "text": "one"},
+                ],
+            },
+            {
+                "id": "u2", "start": 2.0, "end": 3.0, "text": "source two",
+                "word_timings": [
+                    {"start": 2.0, "end": 2.5, "text": "source"},
+                    {"start": 2.5, "end": 3.0, "text": "two"},
+                ],
+            },
+        ]
+        cues = build_cues(units, {"u1": "第一句。", "u2": "第二句。"})
+        self.assertGreater(cues[0]["end"], 1.5)
+        self.assertAlmostEqual(cues[0]["end"], 1.68, places=2)
+        self.assertLessEqual(cues[0]["end"], cues[1]["start"] - 0.06 + 0.001)
+
+    def test_split_text_chunks_keeps_short_words_and_clauses(self) -> None:
+        text = "雷曼兄弟的倒闭并非2008年金融危机的起因，但它是一股具有历史级分量的重要催化剂。"
+        chunks = split_text_chunks(text, 20)
+        self.assertEqual(
+            chunks,
+            ["雷曼兄弟的倒闭并非2008年金融危机的起因，", "但它是一股具有历史级分量的重要催化剂。"],
+        )
+        self.assertIn("起因", chunks[0])
 
     def test_subtitle_style_changes_ass_and_vertical_layout(self) -> None:
         style = normalize_subtitle_style({
@@ -573,6 +606,65 @@ class AsrSegmentationTests(unittest.TestCase):
             {"raw_cues": raw, "units": fallback, "language": "en"},
         )
         self.assertEqual(units, fallback)
+
+    def test_segment_asr_words_uses_punctuation_and_pauses(self) -> None:
+        words = [
+            {"word": "Hello", "start": 0.0, "end": 0.4},
+            {"word": "world.", "start": 0.4, "end": 0.9},
+            {"word": "Next", "start": 1.4, "end": 1.7},
+            {"word": "sentence?", "start": 1.7, "end": 2.4},
+        ]
+        cues = segment_asr_words(words, 3.0)
+        self.assertEqual([cue["text"] for cue in cues], ["Hello world.", "Next sentence?"])
+        self.assertEqual(cues[0]["start"], 0.0)
+        self.assertEqual(cues[0]["end"], 0.9)
+        units = word_cues_to_units(cues)
+        self.assertEqual(len(units), 2)
+        self.assertEqual(len(units[0]["word_timings"]), 2)
+        self.assertEqual(units[0]["word_timings"][1]["end"], 0.9)
+
+    def test_segment_asr_words_splits_at_clause_punctuation(self) -> None:
+        words = [
+            {"word": "one", "start": 0.0, "end": 0.2},
+            {"word": "two", "start": 0.2, "end": 0.4},
+            {"word": "three", "start": 0.4, "end": 0.6},
+            {"word": "four", "start": 0.6, "end": 0.7},
+            {"word": "five,", "start": 0.7, "end": 0.9},
+            {"word": "six", "start": 1.6, "end": 1.8},
+            {"word": "seven.", "start": 1.8, "end": 2.2},
+        ]
+        cues = segment_asr_words(words, 3.0)
+        self.assertEqual([cue["text"] for cue in cues], ["one two three four five,", "six seven."])
+        self.assertAlmostEqual(cues[0]["end"], 0.9)
+        self.assertAlmostEqual(cues[1]["start"], 1.6)
+
+    def test_segment_asr_words_keeps_date_continuation(self) -> None:
+        words = [
+            {"word": "Obviously", "start": 4.16, "end": 4.56},
+            {"word": "ended", "start": 4.56, "end": 5.18},
+            {"word": "on", "start": 5.18, "end": 5.54},
+            {"word": "Friday,", "start": 5.54, "end": 5.92},
+            {"word": "January", "start": 6.4, "end": 6.64},
+            {"word": "1st,", "start": 6.64, "end": 7.4},
+            {"word": "2010.", "start": 7.46, "end": 8.0},
+        ]
+        cues = segment_asr_words(words, 8.0)
+        self.assertEqual(len(cues), 1)
+        self.assertIn("2010", cues[0]["text"])
+        self.assertEqual(cues[0]["end"], 8.0)
+
+    def test_word_timing_hints_follow_source_speech(self) -> None:
+        words = [
+            {"start": 0.0, "end": 0.2, "text": "one"},
+            {"start": 0.2, "end": 0.5, "text": "two"},
+            {"start": 1.8, "end": 2.0, "text": "three"},
+            {"start": 2.0, "end": 2.4, "text": "four"},
+        ]
+        hints = _word_timing_hints(words, ["第一块", "第二块"], 0.06)
+        self.assertIsNotNone(hints)
+        self.assertEqual(len(hints), 2)
+        self.assertAlmostEqual(hints[0]["end"], 0.5)
+        self.assertAlmostEqual(hints[1]["start"], 1.8)
 
 
 class OcrTests(unittest.TestCase):

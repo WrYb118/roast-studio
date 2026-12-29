@@ -115,6 +115,11 @@ def merge_duplicate_units(units: list[dict],
                 "end": current["end"],
                 "text": source.strip(),
             }]
+            if current.get("word_timings") or following.get("word_timings"):
+                current["word_timings"] = [
+                    *list(current.get("word_timings") or []),
+                    *list(following.get("word_timings") or []),
+                ]
             index += 1
             merged_count += 1
         result_units.append(current)
