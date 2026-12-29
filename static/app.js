@@ -881,7 +881,7 @@
       </a>`).join('');
     const aiAlignButton = !result.demo && !hasSourceCueTiming ? `
       <button class="export-btn" type="button" data-ai-align title="${result.ai_alignment ? '重新用本地 Qwen3-ForcedAligner 对轴（测试版）' : '使用本地 Qwen3-ForcedAligner 重新做句级对轴（测试版，CPU 运行需要等待）'}">
-        ${icon('target')}<span>AI 对轴（测试）</span>
+        ${icon('target')}<span>${result.ai_alignment ? '重新 AI 对轴' : 'AI 对轴（测试）'}</span>
       </button>` : '';
     const aiRevertButton = result.ai_alignment ? `
       <button class="export-btn" type="button" data-ai-revert title="恢复默认对轴，移除 AI 时间轴">

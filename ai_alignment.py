@@ -332,17 +332,67 @@ def _assign_target_sentence_spans(
     return resolved
 
 
+def _tokens_in_span(tokens: list[dict] | None, start: float, end: float) -> list[dict]:
+    selected: list[dict] = []
+    for token in tokens or []:
+        try:
+            token_start = float(token.get("start"))
+            token_end = float(token.get("end"))
+        except (TypeError, ValueError):
+            continue
+        midpoint = (token_start + token_end) / 2.0
+        if midpoint >= start - 0.06 and midpoint <= end + 0.06:
+            selected.append({
+                "text": str(token.get("text") or ""),
+                "start": token_start,
+                "end": token_end,
+            })
+    selected.sort(key=lambda item: (item["start"], item["end"]))
+    return selected
+
+
 def _cue_hints_from_sentence_spans(
     target_sentences: list[str],
     sentence_spans: list[tuple[float, float]],
     cue_width: float,
     gap: float,
+    tokens: list[dict] | None = None,
 ) -> list[dict] | None:
     hints: list[dict] = []
     for sentence, (start, end) in zip(target_sentences, sentence_spans):
         chunks = split_sentence_chunks(sentence, cue_width)
         if not chunks:
             continue
+        if len(chunks) > 1:
+            sentence_tokens = _tokens_in_span(tokens, start, end)
+            # Split at real source-token boundaries, matching the speaker's
+            # rhythm instead of dividing the sentence duration evenly.
+            if len(sentence_tokens) >= len(chunks):
+                token_weights = [
+                    max(0.05, float(token["end"]) - float(token["start"]))
+                    for token in sentence_tokens
+                ]
+                chunk_weights = [max(display_width(chunk), 0.5) for chunk in chunks]
+                groups = _partition_by_weights(token_weights, chunk_weights)
+                if groups:
+                    local_hints: list[dict] = []
+                    valid = True
+                    for first, last in groups:
+                        group = sentence_tokens[first:last]
+                        if not group:
+                            valid = False
+                            break
+                        hint_start = max(start, float(group[0]["start"]))
+                        hint_end = min(end, float(group[-1]["end"]))
+                        if hint_end <= hint_start:
+                            valid = False
+                            break
+                        local_hints.append({"start": hint_start, "end": hint_end})
+                    if valid:
+                        hints.extend(local_hints)
+                        continue
+        # Fallback for examples without usable word timings: keep the
+        # previous proportional split only when token timing is unavailable.
         available = max(0.05, (end - start) - gap * (len(chunks) - 1))
         weights = [max(display_width(chunk), 0.5) for chunk in chunks]
         total_weight = sum(weights) or 1.0
@@ -387,7 +437,9 @@ def _unit_cue_hints(unit: dict, output: dict, language_name: str,
     sentence_spans = _assign_target_sentence_spans(source_sentences, source_spans, target_sentences)
     if sentence_spans is None:
         return None
-    hints = _cue_hints_from_sentence_spans(target_sentences, sentence_spans, cue_width, gap)
+    hints = _cue_hints_from_sentence_spans(
+        target_sentences, sentence_spans, cue_width, gap, absolute_tokens,
+    )
     if not hints:
         return None
     chunks = split_text_chunks(target_text, cue_width)

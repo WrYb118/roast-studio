@@ -13,7 +13,7 @@ import zipfile
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
-VERSION = "0.1.7"
+VERSION = "0.1.8"
 
 
 def run(args: list[str]) -> None:

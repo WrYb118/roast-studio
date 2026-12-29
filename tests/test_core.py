@@ -227,6 +227,32 @@ class SubtitleEngineTests(unittest.TestCase):
         self.assertAlmostEqual(cues[0]["start"], mapped[0][0], places=2)
         self.assertAlmostEqual(cues[1]["start"], mapped[1][0], places=2)
 
+    def test_ai_token_timing_follows_speaker_pauses_for_long_sentence(self) -> None:
+        target = "这是一个很长的汉语句子，需要拆成多个字幕块来跟上说话者的节奏，不能平均分配每一段的时长。"
+        chunks = ai_alignment.split_sentence_chunks(target, 20)
+        self.assertEqual(len(chunks), 3)
+        tokens = [
+            {"text": "This", "start": 0.0, "end": 0.3},
+            {"text": "is", "start": 0.3, "end": 0.5},
+            {"text": "a", "start": 0.5, "end": 0.6},
+            {"text": "long", "start": 0.6, "end": 1.0},
+            {"text": "sentence", "start": 1.0, "end": 1.5},
+            {"text": "with", "start": 2.5, "end": 2.8},
+            {"text": "a", "start": 2.8, "end": 2.9},
+            {"text": "pause", "start": 2.9, "end": 3.2},
+            {"text": "and", "start": 3.2, "end": 3.5},
+            {"text": "several", "start": 3.5, "end": 4.0},
+            {"text": "parts", "start": 4.0, "end": 4.5},
+        ]
+        hints = ai_alignment._cue_hints_from_sentence_spans(
+            [target], [(0.0, 4.5)], 20, 0.06, tokens,
+        )
+        self.assertIsNotNone(hints)
+        self.assertEqual(len(hints), 3)
+        self.assertAlmostEqual(hints[0]["end"], 1.0, places=2)
+        self.assertAlmostEqual(hints[1]["end"], 3.5, places=2)
+        self.assertNotAlmostEqual(hints[1]["end"] - hints[1]["start"], 4.5 / 3, places=1)
+
     def test_subtitle_style_changes_ass_and_vertical_layout(self) -> None:
         style = normalize_subtitle_style({
             "font_family": "SimHei",

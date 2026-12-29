@@ -2,11 +2,13 @@
 from __future__ import annotations
 
 import json
+import os
 import time
 from contextlib import contextmanager
 from datetime import datetime
 from pathlib import Path
 
+from ai_alignment import align_job_timing
 from asr_segmentation import resegment_asr_source
 from jobs import JobManager
 from local_media import fetch_local_source, probe_local_media, trim_media_file
@@ -434,6 +436,47 @@ def run_pipeline(job_id: str, manager: JobManager) -> None:
             job_id, "timing",
             f"{len(cues)} 条字幕 · " + ("原字幕切换" if use_source_cue_timing else "单句切分"),
         )
+
+        # ASR tasks use the local forced aligner by default. The aligner gets
+        # word timestamps from the original audio and re-times every split
+        # target cue to the speaker's actual rhythm. Keep the deterministic
+        # result as a safe fallback when the local model is unavailable.
+        auto_align = os.environ.get("ROAST_AUTO_AI_ALIGN", "1").strip().lower() not in {
+            "0", "false", "no", "off", "disabled",
+        }
+        if auto_align and not demo and source_kind in {"asr", "local_asr"}:
+            result["units"] = unit_rows
+            result["meta"] = meta
+            result["cues"] = cues
+            result["subtitle_style"] = subtitle_style
+            result["layout"] = layout
+            result["issues"] = issues
+            manager.log(
+                job_id,
+                "ASR 任务默认启用 AI 对轴：使用本地 Qwen3-ForcedAligner 对齐说话节奏…",
+            )
+            try:
+                aligned_result = align_job_timing(
+                    {**job, "result": result},
+                    workdir,
+                    log=lambda message: manager.log(job_id, message),
+                )
+                result = aligned_result
+                cues = result.get("cues") or cues
+                result["timing_mode"] = "ai_aligned"
+                report = result.get("ai_alignment") or {}
+                manager.log(
+                    job_id,
+                    f"默认 AI 对轴已应用：{report.get('aligned_units', 0)}/"
+                    f"{report.get('unit_count', 0)} 段对齐，"
+                    f"{report.get('fallback_units', 0)} 段保留确定性时间。",
+                )
+            except Exception as exc:
+                manager.log(
+                    job_id,
+                    f"默认 AI 对轴不可用，保留确定性对轴：{exc}",
+                    "warning",
+                )
 
         # 5b. Post-verification review triage --------------------------------
         model_triage: dict[str, dict] = {}
