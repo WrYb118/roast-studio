@@ -62,7 +62,7 @@ from settings import (
     update_settings,
 )
 
-APP_VERSION = "0.1.3"
+APP_VERSION = "0.1.4"
 app = FastAPI(title="汉化工坊", version=APP_VERSION, docs_url="/api/docs", redoc_url=None)
 manager = JobManager()
 

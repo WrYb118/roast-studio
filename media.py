@@ -658,8 +658,8 @@ def fetch_source(url: str, workdir: Path, settings: dict, log, transcribe_fn,
                  limit_seconds: float | None = None) -> dict:
     """Fetch metadata plus a timed source transcript.
 
-    Priority: human subtitle track -> auto caption track -> burned-in subtitle
-    OCR (when a local video file is available) -> audio + ASR.
+    Quick mode: platform subtitle tracks only. Otherwise the priority is:
+    burned-in subtitle OCR -> audio ASR -> platform subtitle tracks.
     """
     node_runtime = find_node_runtime()
     if node_runtime:
@@ -684,8 +684,6 @@ def fetch_source(url: str, workdir: Path, settings: dict, log, transcribe_fn,
         meta["duration"] = min(float(meta.get("duration") or limit), limit)
         log(f"测试模式：只处理前 {int(round(limit))} 秒内容。")
     kind, lang = _choose_track(info)
-    track_errors: list[str] = []
-
     def try_track(track_kind: str | None, track_lang: str | None) -> dict | None:
         if not track_kind or not track_lang:
             return None
@@ -719,7 +717,6 @@ def fetch_source(url: str, workdir: Path, settings: dict, log, transcribe_fn,
                 "raw_cue_count": len(cues),
             }
         except Exception as exc:
-            track_errors.append(str(exc))
             log(f"字幕轨处理失败：{exc}")
             return None
 
@@ -742,15 +739,8 @@ def fetch_source(url: str, workdir: Path, settings: dict, log, transcribe_fn,
                 return result
         raise MediaError("快速模式只使用平台字幕，但这个视频没有可用的人工或自动字幕")
 
-    # Human-authored platform subtitles are usually the most reliable text
-    # source. Automatic captions, however, often have different timing from
-    # the burned-in subtitles viewers actually see, so OCR takes priority over
-    # auto captions when a video file is available.
-    if kind == "manual":
-        result = try_track(kind, lang)
-        if result:
-            return result
-
+    # Non-quick mode prioritizes the subtitle stream visually present in the
+    # video (OCR), then the spoken content (ASR), then platform subtitle tracks.
     if video_path is not None and video_path.is_file():
         try:
             from subtitle_ocr import (
@@ -784,9 +774,57 @@ def fetch_source(url: str, workdir: Path, settings: dict, log, transcribe_fn,
                             "raw_cue_count": len(ocr_cues),
                         }
                 if not ocr_result_usable(ocr_cues, float(meta.get("duration") or 0.0)):
-                    log("画面字幕 OCR 结果太少或不可靠，继续使用平台字幕/语音识别。")
+                    log("画面字幕 OCR 结果太少或不可靠，改用语音识别。")
         except Exception as exc:
-            log(f"画面字幕 OCR 失败（{exc}），继续使用平台字幕/语音识别。")
+            log(f"画面字幕 OCR 失败（{exc}），改用语音识别。")
+
+    log("画面字幕 OCR 不可用，下载音频并准备语音识别…")
+    asr_error = ""
+    try:
+        audio_file = download_audio(url, workdir, settings, duration_limit=limit or None)
+        log(f"音频已下载：{audio_file.name}，正在转换格式…")
+        wav_path = convert_audio_to_wav(audio_file, workdir)
+        log("正在调用语音识别…")
+        payload = None
+        detected_language = ""
+        used_local = False
+        try:
+            from local_media import transcribe_with_local_whisper
+
+            payload = transcribe_with_local_whisper(wav_path, meta["duration"], settings, log)
+            detected_language = payload.get("language", "") or ""
+            used_local = True
+        except Exception as local_exc:
+            log(f"本地语音识别失败（{local_exc}），尝试已配置的云端 ASR…", "warning")
+            try:
+                payload = transcribe_fn(wav_path)
+                detected_language = str(payload.get("language") or "") if isinstance(payload, dict) else ""
+            except Exception as cloud_exc:
+                raise MediaError(f"本地与云端语音识别都失败：{cloud_exc}") from cloud_exc
+        cues = parse_asr_payload(payload, meta["duration"])
+        if not meta["duration"] and cues:
+            meta["duration"] = max(cue["end"] for cue in cues)
+        units = group_cues_to_units(cues)
+        if not units:
+            raise MediaError("语音识别没有返回可用文本")
+        meta["source_label"] = "本地语音识别（Whisper）" if used_local else "云端语音识别 ASR"
+        log(f"语音识别完成，得到 {len(cues)} 条时间片段，整理为 {len(units)} 个翻译单元。")
+        return {
+            "meta": meta,
+            "language": detected_language or info.get("language") or "",
+            "source_kind": "asr",
+            "units": units,
+            "raw_cue_count": len(cues),
+        }
+    except Exception as exc:
+        asr_error = str(exc)
+        log(f"语音识别不可用（{asr_error}），改用平台字幕。", "warning")
+
+    # Platform subtitles are the final fallback in non-quick mode.
+    if kind == "manual":
+        result = try_track(kind, lang)
+        if result:
+            return result
 
     auto_pool = info.get("automatic_captions") or {}
     auto_lang = lang if kind == "auto" else _find_language(
@@ -799,41 +837,5 @@ def fetch_source(url: str, workdir: Path, settings: dict, log, transcribe_fn,
     if result:
         return result
 
-    log("没有可用的原字幕轨，下载音频并准备 ASR…")
-    audio_file = download_audio(url, workdir, settings, duration_limit=limit or None)
-    log(f"音频已下载：{audio_file.name}，正在转换格式…")
-    wav_path = convert_audio_to_wav(audio_file, workdir)
-    log("正在调用语音识别…")
-    payload = None
-    detected_language = ""
-    used_local = False
-    try:
-        from local_media import transcribe_with_local_whisper
-
-        payload = transcribe_with_local_whisper(wav_path, meta["duration"], settings, log)
-        detected_language = payload.get("language", "") or ""
-        used_local = True
-    except Exception as local_exc:
-        log(f"本地语音识别失败（{local_exc}），尝试已配置的云端 ASR…", "warning")
-        try:
-            payload = transcribe_fn(wav_path)
-            detected_language = str(payload.get("language") or "") if isinstance(payload, dict) else ""
-        except Exception as cloud_exc:
-            raise MediaError(f"本地与云端语音识别都失败：{cloud_exc}") from cloud_exc
-    cues = parse_asr_payload(payload, meta["duration"])
-    if not meta["duration"] and cues:
-        meta["duration"] = max(cue["end"] for cue in cues)
-    units = group_cues_to_units(cues)
-    if not units:
-        raise MediaError("语音识别没有返回可用文本")
-    meta["source_label"] = "本地语音识别（Whisper）" if used_local else "云端语音识别 ASR"
-    log(f"语音识别完成，得到 {len(cues)} 条时间片段，整理为 {len(units)} 个翻译单元。")
-    if track_errors:
-        log(f"提示：已从字幕轨回退到语音识别（{track_errors[-1]}）")
-    return {
-        "meta": meta,
-        "language": detected_language or info.get("language") or "",
-        "source_kind": "asr",
-        "units": units,
-        "raw_cue_count": len(cues),
-    }
+    detail = f"；语音识别：{asr_error}" if asr_error else ""
+    raise MediaError("没有可用的画面字幕、语音识别结果或平台字幕" + detail)

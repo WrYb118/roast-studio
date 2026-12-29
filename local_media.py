@@ -1,4 +1,4 @@
-"""Local video ingestion: embedded text subtitles, burned-in OCR, then Whisper ASR."""
+"""Local video ingestion: burned-in OCR, Whisper ASR, then embedded subtitles."""
 from __future__ import annotations
 
 import os
@@ -223,9 +223,13 @@ def trim_media_file(file_path: Path, output_path: Path, seconds: float) -> Path:
     return output_path
 
 
+
 def fetch_local_source(file_path: Path, workdir: Path, settings: dict, log, transcribe_fn,
                        display_name: str | None = None) -> dict:
-    """Ingest an uploaded video/audio file into timed translation units."""
+    """Ingest an uploaded video/audio file into timed translation units.
+
+    Priority: burned-in subtitle OCR -> audio ASR -> embedded subtitle tracks.
+    """
     if not file_path.is_file():
         raise MediaError("本地视频文件不存在或已被移动")
     log("正在检查本地视频的音频与字幕轨道…")
@@ -244,6 +248,98 @@ def fetch_local_source(file_path: Path, workdir: Path, settings: dict, log, tran
         "video_height": probe.get("video_height"),
     }
     subtitle_errors: list[str] = []
+    ocr_error = ""
+    ocr_language_hint = next(
+        (
+            str(track.get("language") or "").strip()
+            for track in (probe.get("subtitles") or [])
+            if str(track.get("language") or "").strip()
+        ),
+        "",
+    )
+
+    # 1. Burned-in subtitles are what viewers actually see, so OCR comes first.
+    if probe.get("video_width") and probe.get("video_height"):
+        try:
+            from subtitle_ocr import (
+                extract_ocr_subtitles,
+                guess_ocr_language,
+                merge_progressive_cues,
+                ocr_enabled,
+                ocr_result_usable,
+            )
+
+            if ocr_enabled(settings):
+                log("正在尝试 OCR 识别画面内嵌字幕（优先于语音和平台字幕）…")
+                ocr_cues = merge_progressive_cues(extract_ocr_subtitles(
+                    file_path, workdir, settings, log, duration=duration,
+                    language_hint=ocr_language_hint,
+                ))
+                if ocr_result_usable(ocr_cues, duration):
+                    ocr_units = cues_to_units(ocr_cues)
+                    if ocr_units:
+                        meta["source_label"] = "本地视频 · OCR 画面字幕"
+                        log(
+                            f"画面字幕 OCR 完成：{len(ocr_cues)} 条字幕，"
+                            f"整理为 {len(ocr_units)} 个翻译单元。"
+                        )
+                        return {
+                            "meta": meta,
+                            "language": guess_ocr_language(ocr_cues),
+                            "source_kind": "local_ocr",
+                            "units": ocr_units,
+                            "raw_cue_count": len(ocr_cues),
+                        }
+                log("画面字幕 OCR 结果太少或不可靠，改用语音识别。")
+            else:
+                log("画面字幕 OCR 已关闭，跳过 OCR，尝试语音识别。")
+        except Exception as exc:
+            ocr_error = str(exc)
+            log(f"画面字幕 OCR 失败（{ocr_error}），改用语音识别。")
+
+    # 2. Speech recognition is the preferred fallback before embedded tracks.
+    asr_error = ""
+    if probe["has_audio"]:
+        try:
+            log("正在从本地视频提取音频并准备语音识别…")
+            wav_path = extract_audio_to_wav(file_path, workdir)
+            payload: dict | None = None
+            detected_language = ""
+            used_local = False
+            try:
+                payload = transcribe_with_local_whisper(wav_path, duration, settings, log)
+                detected_language = str(payload.get("language") or "")
+                used_local = True
+            except Exception as exc:
+                log(f"本地语音识别失败（{exc}），尝试调用设置里的云端 ASR…", "warning")
+                payload = transcribe_fn(wav_path)
+                detected_language = str(payload.get("language") or "") if isinstance(payload, dict) else ""
+            cues = parse_asr_payload(payload, duration)
+            if duration <= 0 and cues:
+                duration = max(cue["end"] for cue in cues)
+                meta["duration"] = duration
+            units = group_cues_to_units(cues)
+            if not units:
+                raise MediaError("语音识别没有得到可用文本")
+            meta["source_label"] = (
+                "本地视频 · 语音识别（本地 Whisper）"
+                if used_local else "本地视频 · 云端语音识别 ASR"
+            )
+            log(f"语音识别完成，得到 {len(cues)} 条片段，整理为 {len(units)} 个翻译单元。")
+            return {
+                "meta": meta,
+                "language": detected_language,
+                "source_kind": "local_asr",
+                "units": units,
+                "raw_cue_count": len(cues),
+            }
+        except Exception as exc:
+            asr_error = str(exc)
+            log(f"语音识别不可用（{asr_error}），改用内嵌字幕。", "warning")
+    else:
+        log("本地视频没有音轨，跳过语音识别，尝试提取内嵌字幕。", "warning")
+
+    # 3. Embedded subtitles are the final fallback.
     for track in _subtitle_candidates(probe["subtitles"]):
         log(f"发现内嵌字幕：{track['codec']}（{track.get('language') or '未标语言'}），正在提取…")
         try:
@@ -268,83 +364,12 @@ def fetch_local_source(file_path: Path, workdir: Path, settings: dict, log, tran
             subtitle_errors.append(str(exc))
             log(f"这条内嵌字幕提取失败：{exc}")
 
-    ocr_error = ""
-    ocr_language_hint = next(
-        (
-            str(track.get("language") or "").strip()
-            for track in (probe.get("subtitles") or [])
-            if str(track.get("language") or "").strip()
-        ),
-        "",
-    )
-    if probe.get("video_width") and probe.get("video_height"):
-        try:
-            from subtitle_ocr import (
-                extract_ocr_subtitles,
-                guess_ocr_language,
-                merge_progressive_cues,
-                ocr_enabled,
-                ocr_result_usable,
-            )
-
-            if ocr_enabled(settings):
-                log("没有可用的文本字幕轨，正在尝试 OCR 识别画面内嵌字幕…")
-                ocr_cues = merge_progressive_cues(extract_ocr_subtitles(
-                    file_path, workdir, settings, log, duration=duration,
-                    language_hint=ocr_language_hint,
-                ))
-                if ocr_result_usable(ocr_cues, duration):
-                    ocr_units = cues_to_units(ocr_cues)
-                    if ocr_units:
-                        meta["source_label"] = "本地视频 · OCR 画面字幕"
-                        log(
-                            f"画面字幕 OCR 完成：{len(ocr_cues)} 条字幕，"
-                            f"整理为 {len(ocr_units)} 个翻译单元。"
-                        )
-                        return {
-                            "meta": meta,
-                            "language": guess_ocr_language(ocr_cues),
-                            "source_kind": "local_ocr",
-                            "units": ocr_units,
-                            "raw_cue_count": len(ocr_cues),
-                        }
-                if not ocr_result_usable(ocr_cues, duration):
-                    log("画面字幕 OCR 结果太少或不可靠，改用语音识别。")
-        except Exception as exc:
-            ocr_error = str(exc)
-            log(f"画面字幕 OCR 失败（{ocr_error}），改用语音识别。")
-
-    if not probe["has_audio"]:
-        detail = f"；OCR：{ocr_error}" if ocr_error else ""
-        raise MediaError(f"这个本地文件没有可用字幕或画面字幕，也没有音轨{detail}")
-    log("没有可用内嵌字幕，正在从本地视频提取音频…")
-    wav_path = extract_audio_to_wav(file_path, workdir)
-    payload: dict | None = None
-    detected_language = ""
-    try:
-        payload = transcribe_with_local_whisper(wav_path, duration, settings, log)
-        detected_language = payload.get("language", "")
-    except Exception as exc:
-        log(f"本地语音识别失败（{exc}），尝试调用设置里的云端 ASR…")
-        try:
-            payload = transcribe_fn(wav_path)
-        except Exception as cloud_exc:
-            raise MediaError(f"本地与云端语音识别都失败：{cloud_exc}") from cloud_exc
-    cues = parse_asr_payload(payload, duration)
-    if duration <= 0 and cues:
-        duration = max(cue["end"] for cue in cues)
-        meta["duration"] = duration
-    units = group_cues_to_units(cues)
-    if not units:
-        raise MediaError("语音识别没有得到可用文本")
-    meta["source_label"] = "本地视频 · 语音识别（本地 Whisper）" if detected_language else "本地视频 · 语音识别"
-    log(f"语音识别完成，得到 {len(cues)} 条片段，整理为 {len(units)} 个翻译单元。")
+    details = []
+    if ocr_error:
+        details.append(f"OCR：{ocr_error}")
+    if asr_error:
+        details.append(f"语音识别：{asr_error}")
     if subtitle_errors:
-        log("提示：内嵌字幕未能提取，已改用语音识别。")
-    return {
-        "meta": meta,
-        "language": detected_language,
-        "source_kind": "local_asr",
-        "units": units,
-        "raw_cue_count": len(cues),
-    }
+        details.append(f"内嵌字幕：{subtitle_errors[-1]}")
+    detail = "；".join(details)
+    raise MediaError("没有可用的画面字幕、语音识别结果或内嵌字幕" + (f"（{detail}）" if detail else ""))

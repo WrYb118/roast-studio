@@ -30,6 +30,7 @@ from media import (
     parse_json3,
     parse_timed_text,
 )
+from local_media import fetch_local_source
 from providers import LLMClient
 from subtitle_ocr import _imread_unicode, group_ocr_samples, merge_progressive_cues, select_subtitle_text
 from unit_dedupe import merge_duplicate_units
@@ -900,6 +901,133 @@ class OcrSourceIntegrationTests(unittest.TestCase):
                 )
         self.assertEqual(source["source_kind"], "ocr")
         self.assertEqual(ocr.call_args.kwargs.get("language_hint"), "ja")
+
+    def test_fetch_source_prefers_asr_over_manual_subtitles(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            workdir = Path(tmp) / "work"
+            workdir.mkdir()
+
+            def log(*args) -> None:
+                return None
+
+            with patch("media.find_node_runtime", return_value=None), \
+                    patch("media.extract_info", return_value={
+                        "title": "ASR priority", "duration": 4.0,
+                        "subtitles": {"en": [{"ext": "vtt", "url": "x"}]},
+                        "automatic_captions": {},
+                    }), \
+                    patch("media.download_audio", return_value=workdir / "audio.webm"), \
+                    patch("media.convert_audio_to_wav", return_value=workdir / "audio.wav"), \
+                    patch("local_media.transcribe_with_local_whisper", return_value={
+                        "language": "en",
+                        "segments": [
+                            {"start": 0.0, "end": 2.0, "text": "Hello"},
+                            {"start": 2.0, "end": 4.0, "text": "World"},
+                        ],
+                    }) as whisper, \
+                    patch("media.download_subtitle_track",
+                          side_effect=AssertionError("platform subtitles should not run before ASR")):
+                source = fetch_source(
+                    "https://example.test/video", workdir,
+                    {"ocr_enabled": "1", "cookies_mode": "none"}, log,
+                    lambda *args: self.fail("cloud ASR should not run"),
+                )
+        self.assertEqual(source["source_kind"], "asr")
+        self.assertEqual(source["raw_cue_count"], 2)
+        whisper.assert_called_once()
+
+    def test_fetch_source_falls_back_to_platform_when_asr_unavailable(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            workdir = Path(tmp) / "work"
+            workdir.mkdir()
+
+            def log(*args) -> None:
+                return None
+
+            with patch("media.find_node_runtime", return_value=None), \
+                    patch("media.extract_info", return_value={
+                        "title": "Fallback", "duration": 4.0,
+                        "subtitles": {"en": [{"ext": "vtt", "url": "x"}]},
+                        "automatic_captions": {},
+                    }), \
+                    patch("media.download_audio", side_effect=MediaError("no audio")), \
+                    patch("media.download_subtitle_track", return_value=[
+                        {"start": 0.0, "end": 2.0, "text": "Hello"},
+                        {"start": 2.0, "end": 4.0, "text": "World"},
+                    ]) as download:
+                source = fetch_source(
+                    "https://example.test/video", workdir,
+                    {"ocr_enabled": "1", "cookies_mode": "none"}, log,
+                    lambda *args: self.fail("cloud ASR should not run"),
+                )
+        self.assertEqual(source["source_kind"], "manual")
+        self.assertEqual(source["raw_cue_count"], 2)
+        download.assert_called_once()
+
+    def test_fetch_local_source_prefers_asr_over_embedded_subtitles(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            tmp_path = Path(tmp)
+            video = tmp_path / "video.mp4"
+            video.write_bytes(b"not-a-real-video")
+            workdir = tmp_path / "work"
+            workdir.mkdir()
+
+            def log(*args) -> None:
+                return None
+
+            with patch("local_media.probe_local_media", return_value={
+                "duration": 4.0, "has_audio": True,
+                "video_width": 0, "video_height": 0,
+                "subtitles": [{"codec": "subrip", "language": "en"}],
+            }), \
+                    patch("local_media.extract_audio_to_wav", return_value=workdir / "audio.wav"), \
+                    patch("local_media.transcribe_with_local_whisper", return_value={
+                        "language": "en",
+                        "segments": [
+                            {"start": 0.0, "end": 2.0, "text": "Hello"},
+                            {"start": 2.0, "end": 4.0, "text": "World"},
+                        ],
+                    }), \
+                    patch("local_media.extract_embedded_subtitle",
+                          side_effect=AssertionError("embedded subtitles should not run before ASR")):
+                source = fetch_local_source(
+                    video, workdir, {"ocr_enabled": "1"}, log,
+                    lambda *args: self.fail("cloud ASR should not run"),
+                )
+        self.assertEqual(source["source_kind"], "local_asr")
+        self.assertEqual(source["raw_cue_count"], 2)
+
+    def test_fetch_local_source_prefers_ocr_over_embedded_subtitles(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            tmp_path = Path(tmp)
+            video = tmp_path / "video.mp4"
+            video.write_bytes(b"not-a-real-video")
+            workdir = tmp_path / "work"
+            workdir.mkdir()
+
+            def log(*args) -> None:
+                return None
+
+            with patch("local_media.probe_local_media", return_value={
+                "duration": 4.0, "has_audio": True,
+                "video_width": 1280, "video_height": 720,
+                "subtitles": [{"codec": "subrip", "language": "en"}],
+            }), \
+                    patch("subtitle_ocr.extract_ocr_subtitles", return_value=[
+                        {"start": 0.0, "end": 2.0, "text": "Hello"},
+                        {"start": 2.0, "end": 4.0, "text": "World"},
+                    ]) as ocr, \
+                    patch("local_media.extract_audio_to_wav",
+                          side_effect=AssertionError("ASR should not run after OCR")), \
+                    patch("local_media.extract_embedded_subtitle",
+                          side_effect=AssertionError("embedded subtitles should not run after OCR")):
+                source = fetch_local_source(
+                    video, workdir, {"ocr_enabled": "1"}, log,
+                    lambda *args: self.fail("ASR should not run after OCR"),
+                )
+        self.assertEqual(source["source_kind"], "local_ocr")
+        self.assertEqual(source["raw_cue_count"], 2)
+        ocr.assert_called_once()
 
 
 class ProviderTests(unittest.TestCase):
