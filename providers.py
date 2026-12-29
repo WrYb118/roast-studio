@@ -384,7 +384,11 @@ class LLMClient:
             "}\n"
             "要求：规则必须具体，避免“准确流畅”这类空话；术语表只收值得统一的专有名词、"
             "人物/角色/卡牌名、产品或反复出现的表达，尽量覆盖全文，最多 20 条。"
-            "如果同一题材名词在样本里多次出现，也应尽量收进术语表。忠实是底线，风格主要调整措辞、语气和本地化程度。\n"
+            "常见的比喻和中文读者已经熟悉的直译表达（如 catalyst、domino、watershed moment 等）"
+            "可以按原文意象保留，不要因为它们是比喻就强行排除。"
+            "如果同一题材的专有名词在样本里多次出现，也应尽量收进术语表。忠实是底线，风格主要调整措辞、语气和本地化程度。"
+            "生成的风格规则至少要有一条针对中文自然表达和适度本地化的具体要求（例如适度重组英文长从句、"
+            "避免生硬的词序堆叠），不要只写“自然流畅”；不要要求完全去除翻译腔或过度本土化。\n"
             "根据检测到的风格选择最匹配的 MQM 权重档案（只选一个）：\n"
             + profile_catalog_text()
         )
@@ -455,9 +459,21 @@ class LLMClient:
             "同一批 items 中相邻 id 可能是同一句话被字幕轨拆开的片段（自动字幕尤其常见）。"
             "请把它们当作连贯原文理解，但每个 id 只翻译自己承载的片段：不要把同一句内容重复翻译到多条，"
             "不要把下一条的内容提前并入当前条；短续接条目可以只给对应的短译文，所有条目拼起来应自然连贯。\n"
+            "中文表达原则（准确优先，自然为主，允许熟悉的外来表达）：\n"
+            "先理解整句和前后逻辑，再按中文表达习惯组织句子。英文的从句、后置定语、被动结构和"
+            "名词化表达在明显生硬时可以拆成短句、改成主动句或换成中文常见搭配；不要盲目按英文词序硬译。"
+            "但中文观众已经熟悉的直译表达、固定译法和原文比喻（如‘被视为’‘被认为是’‘催化剂’‘分水岭’"
+            "‘多米诺骨牌’‘涟漪效应’‘在某种程度上’‘从某种意义上说’等）可以适度保留，"
+            "不要为了去翻译腔强行改写或过度本土化；这些表达本身不应被当作翻译错误。"
+            "只有明显影响阅读的“它/其/被/对于/进行/具有/使得/这是……的”堆叠才需要减少；"
+            "不得删除事实、限定词、数字、人名、机构名、因果、时态、可能性或原文的语气强度。"
+            "严肃内容（纪录片、历史解说、评论、新闻、访谈）要像中文纪录片旁白或成熟评论文章：克制、连贯、"
+            "有节奏和画面感，少用夸张词、网络烂梗和解释性填充；可以用中文惯用表达润色，但不增加原文没有的判断。"
+            "轻松口语或娱乐内容则按风格档案保持自然、有活力。\n"
             "硬性要求：\n"
             "1. 忠实完整，不增删事实，不编造数字、人名、机构或术语；\n"
-            "2. 译文自然顺口，像中文母语者写的字幕，避免翻译腔；句子尽量短，方便阅读；\n"
+            "2. 译文自然顺口，像中文母语者写的字幕；句子尽量短，方便阅读；"
+            "可以适度保留中文观众熟悉的外来表达；不要为了去翻译腔牺牲准确、术语一致性或变成过度本土化；\n"
             "3. 严格遵守风格档案和术语表；术语表里的 target 必须使用（包括 ASR/OCR 原文中同义或误识别、"
             "但结合上下文能确认是同一术语的情况）；\n"
             "4. 每个输入 id 必须且只能出现一次，不要合并或拆分 id；\n"
@@ -517,6 +533,83 @@ class LLMClient:
                 missing = "、".join(unit["id"] for unit in pending[:6])
                 raise ProviderError(f"翻译结果缺少段落：{missing}。可重新运行或更换模型")
         return result
+
+    def polish_units(self, units: list[dict], draft_map: dict[str, str],
+                     style: dict, glossary: list[dict], preset_label: str,
+                     video_context: dict | None = None) -> dict[str, str]:
+        """Style-only Chinese polish pass; never changes facts or unit IDs."""
+        context = video_context if isinstance(video_context, dict) else {}
+        system = (
+            "你是资深中文字幕润色编辑。只根据已有中文初稿做语言润色，不重新翻译、不添加原文没有的信息。"
+            "只输出 JSON，不要 Markdown。\n"
+            "目标：只处理明显影响阅读的翻译腔、英文语序、生硬的名词化/被动句/长定语、冗余代词和"
+            "无必要的解释性连接词，让表达更自然；不要把正常、熟悉的外来表达改成过度本土化的中文。"
+            "中文观众已经习惯的直译、固定译法和原文比喻可以保留，例如‘被视为’‘被认为是’‘催化剂’‘分水岭’"
+            "‘多米诺骨牌’‘涟漪效应’‘在某种程度上’‘从某种意义上说’等；不要主动替换成更口语或更本土化的说法。"
+            "只有在整句明显生硬、读起来像英文逐词拼接时才重组；如果初稿已经通顺，保持原样。"
+            "可以适度调整语序、拆长句、合并短句、改用主动句或中文常见搭配；语体和语气跟随 style 和 preset。\n"
+            "硬性要求：\n"
+            "1. 每个输入 id 必须且只能出现一次，不合并、不拆分、不删除、不新增 id；\n"
+            "2. 不改变事实、数字、人名、机构、术语、因果、时态、可能性、限定语或语气强度；\n"
+            "3. 术语表 target 必须保留；原文已有的 ASR/OCR 纠错结果不要重新猜；\n"
+            "4. 中文尽量简洁、顺口、适合字幕阅读；只有明显影响阅读的“之/其/被/进行/具有/使得/这是……的”"
+            "堆叠才调整，熟悉的外来表达可以适度保留；"
+            "严肃内容保持克制、连贯、有节奏，不添加网络烂梗、评价或原文没有的修辞；\n"
+            "5. 如果初稿已经自然，保留原样；不要为了润色而重写内容，不要追求完全去除翻译腔；\n"
+            "6. previous_context / next_context 只用于理解指代和术语，不要把相邻内容并入当前 id。\n"
+            '输出 JSON：{"translations":[{"id":"u1","text":"润色后的完整中文"}]}。'
+        )
+        chunks = _chunk_units(units)
+        positions = {unit["id"]: index for index, unit in enumerate(units)}
+        output: dict[str, str] = {}
+        for chunk in chunks:
+            if not chunk:
+                continue
+            first = positions.get(chunk[0]["id"], 0)
+            last = positions.get(chunk[-1]["id"], first + len(chunk) - 1)
+            payload = {
+                "task": "polish_subtitles",
+                "target_language": "简体中文",
+                "preset": preset_label,
+                "video": context,
+                "style": style,
+                "glossary": glossary,
+                "previous_context": [
+                    {"source": unit.get("text", ""), "draft": draft_map.get(unit["id"], "")}
+                    for unit in units[max(0, first - 2):first]
+                ],
+                "next_context": [
+                    {"source": unit.get("text", "")}
+                    for unit in units[last + 1:last + 3]
+                ],
+                "items": [
+                    {
+                        "id": unit["id"],
+                        "source": unit.get("text", ""),
+                        "draft": draft_map.get(unit["id"], ""),
+                    }
+                    for unit in chunk
+                ],
+            }
+            data = self.chat_json(
+                system, json.dumps(payload, ensure_ascii=False),
+                model=self.review_model, temperature=0.2, review=True,
+            )
+            items = data.get("translations") if isinstance(data, dict) else None
+            if not isinstance(items, list):
+                raise ProviderError("中文字幕润色结果格式异常")
+            pending_ids = {str(unit["id"]) for unit in chunk}
+            for item in items:
+                if not isinstance(item, dict):
+                    continue
+                uid = str(item.get("id") or "")
+                text = str(item.get("text") or "").strip()
+                if uid in pending_ids and text:
+                    output[uid] = text
+            missing = pending_ids - set(output)
+            if missing:
+                raise ProviderError(f"中文字幕润色缺少段落：{'、'.join(sorted(missing)[:6])}")
+        return output
 
     def resplit_duplicate_units(self, units: list[dict], final_map: dict[str, str],
                                 style: dict, glossary: list[dict], preset_label: str,
@@ -707,7 +800,13 @@ class LLMClient:
             "fluency/punctuation、fluency/register、style/awkward。\n"
             "同时检查同一批 items 内相邻字幕是否重复翻译了同一内容，或把相邻条的内容并入当前条；"
             "如果原文本身没有重复，译文重复属于必须修复的问题（category 用 accuracy/addition 或 accuracy/omission）。\n"
-            "只报告确实需要修复的错误；不要报告风格偏好、没有具体改法的意见或“无明显问题”。"
+            "只报告确实需要修复的错误；不要报告没有具体改法的意见或“无明显问题”。"
+            "只有当翻译腔明显影响阅读（例如整句英文语序逐词硬译、长定语堆叠、无必要的被动句、"
+            "冗余代词，或连续堆用“进行/具有/使得/对于/这是……的”），并且能用中文常见说法明显改写、"
+            "同时不改变事实与语气时，才报为 fluency/awkward 或 style/awkward；"
+            "严重度按影响设为 minor，严重妨碍理解时才用 major。"
+            "中文观众已经熟悉的外来表达、固定译法、原文比喻、轻微书面腔和可接受的直译不要报错；"
+            "不要追求完全去除翻译腔。仅仅个人用词偏好、同义改写或轻微语气差异不要报错。"
             "如果初稿译法正确，不要报 issue；suggested_edit 必须给出与 span 不同的替换文本（删除用 [DELETE]），"
             "不能把原译原样抄进 suggested_edit。previous_context / next_context / 其他 unit 的内容只用于判断指代，"
             "不要把相邻字幕的内容补进当前 unit；当前原文看起来像半句时也不要强行补全。每个问题必须能定位到初稿中的具体 span；"
@@ -722,6 +821,10 @@ class LLMClient:
             "如果译文已经按上下文作出合理修正并保持原意，不要仅因原文有噪声而报 issue。\n"
             "如果当前译文只是另一种同样忠实、更贴合风格的表达，或只是语气强弱、aspect/程度、用词偏好差异，"
             "不要为了偏好而报错；确实有差别但不会误导观众时最多定为 minor。\n"
+            "忠实不等于逐词对应：如果译文用中文动词、惯用搭配或自然句式改写了英文名词、被动或从句，"
+            "但事实、程度、因果、评价和语气都保留，不要按漏译或误译处理；不要要求强制保留英文词性或"
+            "把 catalyst 一类普通名词机械译成同一个中文名词。只有在含义、事实、限定程度或逻辑关系确实丢失时，"
+            "才按 accuracy 问题报告。\n"
             '输出 JSON：{"issues":[{"unit_id":"u1","span":"初稿中的原片段","category":"accuracy/mistranslation",'
             '"severity":"major","explanation":"具体问题","suggested_edit":"替换后的片段","evidence_ids":["tm-..."]}]}。'
         )
@@ -969,6 +1072,8 @@ class LLMClient:
             "resolved=诊断问题已确实解决，且修复没有引入新错误；"
             "partial=只解决一部分，或还有遗留；unresolved=没有解决或无法确认。"
             "不要仅凭修复器的声明判定，要核对修复后的文本。\n"
+            "同样不要要求逐词对应：修复后用自然中文改写英文名词或句式，只要事实、程度、因果、评价和语气"
+            "保持完整，就应视为解决了语义问题；只有确实丢失或改错信息才判为 partial/unresolved。\n"
             "如果修复引入了新的严重错误，放进 new_issues（只报告，不要自己修复）；没有则空数组。"
             "previous_context / next_context / exemplars 只用于理解指代、术语和风格。\n"
             '输出 JSON：{"results":[{"unit_id":"u1","issue_id":"u1-i1",'

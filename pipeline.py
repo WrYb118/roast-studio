@@ -336,6 +336,27 @@ def run_pipeline(job_id: str, manager: JobManager) -> None:
                     manager.log(job_id, f"相邻字幕去重：重新分配了 {deduped} 段译文")
                 if merged_duplicates:
                     manager.log(job_id, f"重复识别字幕合并：合并并删除 {merged_duplicates} 条同一句内的重复字幕")
+                polish_enabled = os.environ.get("ROAST_STYLE_POLISH", "1").strip().lower() not in {
+                    "0", "false", "no", "off", "disabled",
+                }
+                if polish_enabled:
+                    try:
+                        polished = client.polish_units(
+                            units, draft_map, style, glossary, preset_label,
+                            video_context=video_context,
+                        )
+                        changed_polish = sum(
+                            1 for uid, text in draft_map.items()
+                            if polished.get(uid) and polished[uid] != text
+                        )
+                        draft_map = polished
+                        manager.log(job_id, f"中文自然表达润色完成：{changed_polish} 段调整")
+                    except Exception as exc:
+                        manager.log(
+                            job_id,
+                            f"中文润色失败，保留原译：{exc}",
+                            "warning",
+                        )
             for unit in units:
                 unit["draft"] = draft_map[unit["id"]]
         manager.stage_done(job_id, "translate", f"{len(units)} 段中文初稿")

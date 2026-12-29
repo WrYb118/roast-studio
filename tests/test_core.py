@@ -941,6 +941,11 @@ class _MockProviderHandler(BaseHTTPRequestHandler):
             content = {"translations": [
                 {"id": item["id"], "text": "中文：" + item["text"]} for item in user.get("units", [])
             ]}
+        elif "资深中文字幕润色编辑" in system:
+            content = {"translations": [
+                {"id": item["id"], "text": "润色：" + item.get("draft", "")}
+                for item in user.get("items", [])
+            ]}
         elif "MQM 翻译质量诊断器" in system:
             items = user.get("items", [])
             first = items[0] if items else {}
@@ -1363,6 +1368,19 @@ class ProviderTests(unittest.TestCase):
     def tearDownClass(cls) -> None:
         cls.server.shutdown()
         cls.server.server_close()
+
+    def test_polish_units_keeps_ids_and_uses_style_editor(self) -> None:
+        units = [
+            {"id": "u1", "text": "It was gone.", "draft": "它没了。"},
+            {"id": "u2", "text": "It was a major catalyst.", "draft": "它是一股重要催化剂。"},
+        ]
+        result = self.client.polish_units(
+            units, {unit["id"]: unit["draft"] for unit in units},
+            {"genre": "纪录片", "register": "克制、准确"}, [], "自动判断",
+            video_context={"title": "Test", "genre": "纪录片"},
+        )
+        self.assertEqual(set(result), {"u1", "u2"})
+        self.assertEqual(result["u1"], "润色：它没了。")
 
     def test_pipeline_prompts_and_json_fallback(self) -> None:
         analysis = self.client.analyze_content(
