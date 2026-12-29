@@ -7,6 +7,7 @@ from contextlib import contextmanager
 from datetime import datetime
 from pathlib import Path
 
+from asr_segmentation import resegment_asr_source
 from jobs import JobManager
 from local_media import fetch_local_source, probe_local_media, trim_media_file
 from media import download_video, fetch_source
@@ -208,6 +209,13 @@ def run_pipeline(job_id: str, manager: JobManager) -> None:
                     meta["duration"] = max(float(meta.get("duration") or 0), probe["duration"])
                 if limit_seconds > 0:
                     meta["duration"] = min(float(meta.get("duration") or limit_seconds), float(limit_seconds))
+
+            if source.get("source_kind") in {"asr", "local_asr"}:
+                units = resegment_asr_source(
+                    client, source,
+                    lambda message, level="info": manager.log(job_id, message, level),
+                )
+                source["units"] = units
 
             if video_path is not None:
                 if meta.get("video_width") and meta.get("video_height"):

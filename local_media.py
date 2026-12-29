@@ -331,6 +331,7 @@ def fetch_local_source(file_path: Path, workdir: Path, settings: dict, log, tran
                 "language": detected_language,
                 "source_kind": "local_asr",
                 "units": units,
+                "raw_cues": cues,
                 "raw_cue_count": len(cues),
             }
         except Exception as exc:

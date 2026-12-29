@@ -619,25 +619,18 @@ def select_subtitle_text(detections: list[dict], width: int, height: int,
     return best_text, round(min(1.0, best_score), 3)
 
 
-def _detect_region(detections: list[dict], width: int, height: int) -> set[str]:
-    bands: set[str] = set()
-    for item in detections:
-        if item.get("score", 0.0) < 0.5:
-            continue
-        if not _meaningful_text(item.get("text", "")):
-            continue
-        if item.get("height", 0.0) < max(8.0, height * 0.012):
-            continue
-        if item.get("cx", 0.0) < width * 0.06 or item.get("cx", 0.0) > width * 0.94:
-            continue
-        y = item.get("cy", 0.0) / max(1, height)
-        if y >= 0.55:
-            bands.add("bottom")
-        elif y <= 0.30:
-            bands.add("top")
-        else:
-            bands.add("full")
-    return bands
+def _probe_band_text(detections: list[dict], width: int, height: int, band: str) -> str:
+    """Return a subtitle-like text block from a normalized probe band."""
+    if band == "bottom":
+        selected = [item for item in detections if item.get("cy", 0.0) >= height * 0.55]
+    elif band == "top":
+        selected = [item for item in detections if item.get("cy", 0.0) <= height * 0.30]
+    else:
+        selected = detections
+    if not selected:
+        return ""
+    text, _score = select_subtitle_text(selected, width, height, region=band)
+    return text if _meaningful_length(text) >= 2 else ""
 
 
 def _probe_region(video_path: Path, workdir: Path, duration: float, log,
@@ -655,8 +648,10 @@ def _probe_region(video_path: Path, workdir: Path, duration: float, log,
         )
         if not count:
             return None
-        bands = {"bottom": 0, "top": 0, "full": 0}
+        candidates = {"bottom": [], "top": []}
+        total_frames = 0
         for frame_path in sorted(probe_dir.glob("frame_*.jpg")):
+            total_frames += 1
             try:
                 import cv2
                 image = _imread_unicode(frame_path)
@@ -666,17 +661,26 @@ def _probe_region(video_path: Path, workdir: Path, duration: float, log,
                 engine = _get_ocr(log, language_hint)
                 with _OCR_LOCK:
                     detections = _run_ocr(engine, image)
-                for band in _detect_region(detections, width, height):
-                    bands[band] += 1
+                for band in ("bottom", "top"):
+                    text = _probe_band_text(detections, width, height, band)
+                    if text:
+                        candidates[band].append(text)
             except Exception:
                 continue
-        log(f"画面字幕探测：底部 {bands['bottom']} 帧，顶部 {bands['top']} 帧，中部 {bands['full']} 帧")
-        if bands["bottom"]:
-            return "bottom"
-        if bands["top"]:
-            return "top"
-        if bands["full"]:
-            return "full"
+        log(
+            f"画面字幕探测：底部候选 {len(candidates['bottom'])} / {total_frames} 帧，"
+            f"顶部候选 {len(candidates['top'])} / {total_frames} 帧"
+        )
+        # Require a substantial, changing subtitle-like band across probe frames.
+        # A webpage, ticker or lone title card should not trigger a full OCR scan.
+        for band, ratio in (("bottom", 0.40), ("top", 0.70)):
+            required = max(1, min(total_frames, int(total_frames * ratio + 0.999)))
+            texts = candidates[band]
+            distinct = {_compare_form(text) for text in texts}
+            distinct.discard("")
+            if len(texts) >= required and len(distinct) >= 2:
+                return band
+        log("没有发现明显的字幕带，跳过整段 OCR。")
         return None
     finally:
         shutil.rmtree(probe_dir, ignore_errors=True)

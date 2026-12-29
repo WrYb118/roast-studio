@@ -19,6 +19,7 @@ if str(ROOT) not in sys.path:
     sys.path.insert(0, str(ROOT))
 
 import ai_alignment
+from asr_segmentation import resegment_asr_source
 from media import (
     MediaError,
     cues_to_units,
@@ -486,6 +487,66 @@ Second &amp; last line.
         self.assertEqual(result, audio)
         self.assertIn("--download-sections", args)
         self.assertIn("--ffmpeg-location", args)
+
+
+class AsrSegmentationTests(unittest.TestCase):
+    class _FakeClient:
+        def __init__(self, payload):
+            self.payload = payload
+            self.calls = []
+
+        def configured(self) -> bool:
+            return True
+
+        def chat_json(self, system, user, **kwargs):
+            self.calls.append((system, user, kwargs))
+            return self.payload
+
+    def test_resegment_asr_source_groups_raw_cues(self) -> None:
+        raw = [
+            {"start": 0.0, "end": 2.0, "text": "Hello there."},
+            {"start": 2.0, "end": 4.0, "text": "How are you?"},
+            {"start": 4.0, "end": 6.0, "text": "I am fine."},
+        ]
+        fallback = [{"id": "u1", "start": 0.0, "end": 6.0, "text": "fallback"}]
+        client = self._FakeClient({"groups": [["c1", "c2"], ["c3"]]})
+        units = resegment_asr_source(
+            client,
+            {"raw_cues": raw, "units": fallback, "language": "en"},
+        )
+        self.assertEqual(len(units), 2)
+        self.assertEqual(units[0]["text"], "Hello there. How are you?")
+        self.assertEqual(units[0]["start"], 0.0)
+        self.assertEqual(units[0]["end"], 4.0)
+        self.assertEqual(units[1]["text"], "I am fine.")
+        self.assertEqual(units[1]["end"], 6.0)
+        self.assertTrue(client.calls)
+
+    def test_resegment_asr_source_splits_internal_sentences(self) -> None:
+        raw = [{"start": 0.0, "end": 4.0, "text": "Hello there. How are you?"}]
+        fallback = [{"id": "u1", "start": 0.0, "end": 4.0, "text": "fallback"}]
+        client = self._FakeClient({"groups": [["c1"], ["c2"]]})
+        units = resegment_asr_source(
+            client,
+            {"raw_cues": raw, "units": fallback, "language": "en"},
+        )
+        self.assertEqual([unit["text"] for unit in units], ["Hello there.", "How are you?"])
+        self.assertAlmostEqual(units[0]["start"], 0.0)
+        self.assertGreater(units[1]["start"], 0.0)
+        self.assertAlmostEqual(units[-1]["end"], 4.0)
+
+    def test_resegment_asr_source_falls_back_on_invalid_groups(self) -> None:
+        raw = [
+            {"start": 0.0, "end": 2.0, "text": "Hello there."},
+            {"start": 2.0, "end": 4.0, "text": "How are you?"},
+        ]
+        fallback = [{"id": "u1", "start": 0.0, "end": 4.0, "text": "fallback"}]
+        client = self._FakeClient({"groups": [["c1", "c3"]]})
+        units = resegment_asr_source(
+            client,
+            {"raw_cues": raw, "units": fallback, "language": "en"},
+        )
+        self.assertEqual(units, fallback)
 
 
 class OcrTests(unittest.TestCase):
