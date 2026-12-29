@@ -112,7 +112,7 @@ def run_pipeline(job_id: str, manager: JobManager) -> None:
                         manager.log(job_id, f"截取测试片段失败，改用完整文件：{exc}", "warning")
                 source = fetch_local_source(
                     source_file, workdir, settings,
-                    lambda message: manager.log(job_id, message),
+                    lambda message, level="info": manager.log(job_id, message, level),
                     client.transcribe,
                     display_name=input_info.get("filename"),
                 )
@@ -193,7 +193,7 @@ def run_pipeline(job_id: str, manager: JobManager) -> None:
                 ) else None
                 source = fetch_source(
                     job["url"], workdir, settings,
-                    lambda message: manager.log(job_id, message),
+                    lambda message, level="info": manager.log(job_id, message, level),
                     client.transcribe,
                     video_path=ocr_video,
                     platform_only=quick_mode,

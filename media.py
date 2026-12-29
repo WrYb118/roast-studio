@@ -549,7 +549,10 @@ def download_audio(url: str, workdir: Path, settings: dict,
         "-o", pattern,
     ]
     if duration_limit and duration_limit > 0:
-        args += ["--download-sections", f"*0-{max(1, int(round(duration_limit)))}"]
+        args += [
+            "--download-sections", f"*0-{max(1, int(round(duration_limit)))}",
+            "--ffmpeg-location", imageio_ffmpeg.get_ffmpeg_exe(),
+        ]
     args.append(url)
     proc = _run_ytdlp(args, settings, timeout=600)
     for line in (proc.stdout or "").splitlines():

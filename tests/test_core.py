@@ -22,6 +22,7 @@ import ai_alignment
 from media import (
     MediaError,
     cues_to_units,
+    download_audio,
     fetch_source,
     group_cues_to_units,
     normalize_cue_timeline,
@@ -467,6 +468,24 @@ Second &amp; last line.
         self.assertEqual(len(cues), 2)
         self.assertAlmostEqual(cues[-1]["end"], 4.0)
         self.assertAlmostEqual(cues[0]["start"], 0.0)
+
+    def test_partial_audio_download_uses_ffmpeg_location(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            workdir = Path(tmp)
+            audio = workdir / "audio.webm"
+            audio.write_bytes(b"audio")
+            proc = Mock()
+            proc.stdout = str(audio) + "\n"
+            proc.returncode = 0
+            with patch("media._run_ytdlp", return_value=proc) as run:
+                result = download_audio(
+                    "https://example.test/video", workdir,
+                    {"cookies_mode": "none"}, duration_limit=120,
+                )
+        args = run.call_args.args[0]
+        self.assertEqual(result, audio)
+        self.assertIn("--download-sections", args)
+        self.assertIn("--ffmpeg-location", args)
 
 
 class OcrTests(unittest.TestCase):
