@@ -936,6 +936,41 @@ class OcrSourceIntegrationTests(unittest.TestCase):
         self.assertEqual(source["raw_cue_count"], 2)
         whisper.assert_called_once()
 
+    def test_fetch_source_two_minute_test_uses_asr_before_platform(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            workdir = Path(tmp) / "work"
+            workdir.mkdir()
+
+            def log(*args) -> None:
+                return None
+
+            with patch("media.find_node_runtime", return_value=None), \
+                    patch("media.extract_info", return_value={
+                        "title": "Two minute priority", "duration": 200.0,
+                        "subtitles": {"en": [{"ext": "vtt", "url": "x"}]},
+                        "automatic_captions": {},
+                    }), \
+                    patch("media.download_audio", return_value=workdir / "audio.webm"), \
+                    patch("media.convert_audio_to_wav", return_value=workdir / "audio.wav"), \
+                    patch("local_media.transcribe_with_local_whisper", return_value={
+                        "language": "en",
+                        "segments": [
+                            {"start": 0.0, "end": 2.0, "text": "Hello"},
+                            {"start": 2.0, "end": 4.0, "text": "World"},
+                        ],
+                    }) as whisper, \
+                    patch("media.download_subtitle_track",
+                          side_effect=AssertionError("two-minute test should use ASR before platform subtitles")):
+                source = fetch_source(
+                    "https://example.test/video", workdir,
+                    {"ocr_enabled": "1", "cookies_mode": "none"}, log,
+                    lambda *args: self.fail("cloud ASR should not run"),
+                    limit_seconds=120,
+                )
+        self.assertEqual(source["source_kind"], "asr")
+        self.assertEqual(source["meta"]["duration"], 120.0)
+        whisper.assert_called_once()
+
     def test_fetch_source_falls_back_to_platform_when_asr_unavailable(self) -> None:
         with tempfile.TemporaryDirectory() as tmp:
             workdir = Path(tmp) / "work"
