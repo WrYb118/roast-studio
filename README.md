@@ -20,7 +20,7 @@
 
 不需要安装 Python：
 
-1. 打开 [GitHub Releases](https://github.com/WrYb118/roast-studio/releases/latest)，下载 `HanhuaStudio-Windows-x64-v0.1.4.zip`。
+1. 打开 [GitHub Releases](https://github.com/WrYb118/roast-studio/releases/latest)，下载 `HanhuaStudio-Windows-x64-v0.1.5.zip`。
 2. 完整解压。
 3. 双击 `汉化工坊.exe`，程序会自动打开本地工作台。
 4. 首次使用时在右上角设置里填写自己的模型 API。
@@ -44,7 +44,7 @@ python -m pip install -r requirements-build.txt
 python packaging/build_windows.py
 ```
 
-产物位于 `dist/HanhuaStudio-Windows-x64-v0.1.4.zip`。打包脚本会下载官方 Node.js 运行时、构建 PyInstaller onedir、复制许可证/说明文件并生成 SHA256 校验文件。构建产物不提交到 Git。
+产物位于 `dist/HanhuaStudio-Windows-x64-v0.1.5.zip`。打包脚本会下载官方 Node.js 运行时、构建 PyInstaller onedir、复制许可证/说明文件并生成 SHA256 校验文件。构建产物不提交到 Git。
 
 进入页面后：
 
@@ -62,6 +62,7 @@ python packaging/build_windows.py
 - 本地视频/音频导入：
   - 支持 MP4 / MKV / MOV / WebM / AVI / MP3 / WAV / M4A / FLAC 等常见格式，单文件上限 5 GB。
   - 原文来源优先级（非快速模式）：画面字幕 OCR（烧录在画面里的硬字幕）→ 本地 faster-whisper 识别 → 已配置的云端 ASR → 平台人工字幕 → 平台自动字幕；本地视频对应的内嵌文本字幕作为最后回退。快速模式只用平台字幕。
+- OCR 会校验字幕连续性、居中位置、宽度和文本形态，只把稳定的底部连续文本当作字幕。画面里的网页、股票行情、标题、菜单、水印等零散文字会被过滤，回退语音识别，不会因为“画面有字”就当成字幕。
   - 画面字幕 OCR：使用本地 RapidOCR v3（PP-OCRv4，CPU 即可，按语言选择识别模型）自动探测字幕区域并抽帧识别，不依赖音频；会按时间把重复帧合并成字幕条并过滤长时间静止的水印/台标。默认按最高 1.25 fps 粗扫（最多 4000 帧，长视频会自动降帧）；粗扫后在每个候选切换点用单帧 OCR 二分细化，默认收敛到 ±50ms（受视频实际帧率限制），可用 `ROAST_OCR_FPS=1..15` 调整粗扫精度、`ROAST_OCR_REFINE_MS=0` 关闭二分细化或改成其他允许误差毫秒数。可在设置弹窗里取消「识别画面内嵌字幕（OCR）」，或用 `ROAST_OCR_ENABLED=0` 关闭、`ROAST_OCR_REGION=bottom|top|full` 强制 OCR 区域、`ROAST_OCR_LANG=ja` 指定本地视频的 OCR 识别语言。OCR 结果会标记为「画面字幕 OCR」，并继续走翻译、诊断、修复、只读验收流水线。逐字出现/滚动显示的动画字幕会合并为完整原字幕，不会把同一句拆成多个重复片段。同一句内被重复识别/重复翻译的字幕也会合并为一条并删除重复片段，时间范围取并集；原文本身重复的独立台词保留。首次使用某种语言时会自动下载识别模型。
   - 本地语音识别默认用 `small` 多语言模型，CPU int8 推理。首次使用会自动下载模型到 `data/models/`（约 460 MB，可能等待几十秒），之后任务复用已加载的模型。可用 `ROAST_LOCAL_ASR_MODEL=base` 等环境变量更换模型。
   - 本地视频和链接任务都支持真正的原视频预览：页面用 `<video>` 播放原视频，并按最终时间轴和当前字幕样式将字幕叠加在画面上（支持播放、暂停、拖动进度）。竖屏视频会按实际画面比例定位字幕，并按字号自动计算每行可容纳的字数，避免字幕超出画面。

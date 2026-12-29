@@ -32,7 +32,13 @@ from media import (
 )
 from local_media import fetch_local_source
 from providers import LLMClient
-from subtitle_ocr import _imread_unicode, group_ocr_samples, merge_progressive_cues, select_subtitle_text
+from subtitle_ocr import (
+    _imread_unicode,
+    group_ocr_samples,
+    merge_progressive_cues,
+    ocr_result_usable,
+    select_subtitle_text,
+)
 from unit_dedupe import merge_duplicate_units
 from mqm_profiles import MQM_PROFILES, apply_mqm_weights, profile_catalog_text, resolve_mqm_profile
 from review_triage import build_review_triage, select_review_candidates
@@ -502,6 +508,35 @@ class OcrTests(unittest.TestCase):
         self.assertNotIn("WATERMARK", text)
         self.assertGreater(score, 0.8)
 
+    def test_select_subtitle_text_rejects_full_width_footer_and_numbers(self) -> None:
+        footer = self._box("Institutional Investor Ranks Lehman Brothers", 20, 100, 1240, 44, 0.99)
+        text, score = select_subtitle_text([footer], 1280, 324, region="bottom")
+        self.assertEqual(text, "")
+        self.assertEqual(score, 0.0)
+
+        numbers = self._box("10111213141516 5PM 17181920212223", 300, 100, 700, 44, 0.99)
+        text, score = select_subtitle_text([numbers], 1280, 324, region="bottom")
+        self.assertEqual(text, "")
+        self.assertEqual(score, 0.0)
+
+    def test_ocr_result_usable_rejects_sparse_screen_text(self) -> None:
+        sparse = [
+            {"start": 5.5, "end": 8.8, "text": "Revert Save"},
+            {"start": 40.7, "end": 44.0, "text": "Institutional Investor Ranks Lehman Brothers"},
+            {"start": 54.3, "end": 57.6, "text": "2008 Financial Crisis"},
+            {"start": 64.7, "end": 66.0, "text": "Crisis on Wall Street"},
+            {"start": 69.5, "end": 72.8, "text": "John Thain CEO Merrill Lynch"},
+            {"start": 85.5, "end": 88.8, "text": "Squawk Box BASF to buy Ciba"},
+        ]
+        self.assertFalse(ocr_result_usable(sparse, 120.0))
+
+    def test_ocr_result_usable_accepts_continuous_subtitles(self) -> None:
+        cues = [
+            {"start": index * 4.0, "end": index * 4.0 + 3.5, "text": "这是一条连续的对话字幕。"}
+            for index in range(20)
+        ]
+        self.assertTrue(ocr_result_usable(cues, 80.0))
+
     def test_ocr_kana_variants_are_not_double_counted(self) -> None:
         cues = [
             {"start": 465.4, "end": 466.0, "text": "ああああ"},
@@ -935,6 +970,48 @@ class OcrSourceIntegrationTests(unittest.TestCase):
         self.assertEqual(source["source_kind"], "asr")
         self.assertEqual(source["raw_cue_count"], 2)
         whisper.assert_called_once()
+
+    def test_fetch_source_rejects_sparse_ocr_and_uses_asr(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            tmp_path = Path(tmp)
+            video = tmp_path / "video.mp4"
+            video.write_bytes(b"not-a-real-video")
+            workdir = tmp_path / "work"
+            workdir.mkdir()
+
+            def log(*args) -> None:
+                return None
+
+            sparse_ocr = [
+                {"start": 5.5, "end": 8.8, "text": "Revert Save"},
+                {"start": 40.7, "end": 44.0, "text": "Terms of Use Privacy Statement"},
+            ]
+            with patch("media.find_node_runtime", return_value=None), \
+                    patch("media.extract_info", return_value={
+                        "title": "Sparse OCR", "duration": 120.0,
+                        "subtitles": {"en": [{"ext": "vtt", "url": "x"}]},
+                        "automatic_captions": {},
+                    }), \
+                    patch("subtitle_ocr.extract_ocr_subtitles", return_value=sparse_ocr), \
+                    patch("media.download_audio", return_value=workdir / "audio.webm"), \
+                    patch("media.convert_audio_to_wav", return_value=workdir / "audio.wav"), \
+                    patch("local_media.transcribe_with_local_whisper", return_value={
+                        "language": "en",
+                        "segments": [
+                            {"start": 0.0, "end": 2.0, "text": "Hello"},
+                            {"start": 2.0, "end": 4.0, "text": "World"},
+                        ],
+                    }), \
+                    patch("media.download_subtitle_track",
+                          side_effect=AssertionError("platform subtitles should not run before ASR")):
+                source = fetch_source(
+                    "https://example.test/video", workdir,
+                    {"ocr_enabled": "1", "cookies_mode": "none"}, log,
+                    lambda *args: self.fail("cloud ASR should not run"),
+                    video_path=video,
+                )
+        self.assertEqual(source["source_kind"], "asr")
+        self.assertEqual(source["raw_cue_count"], 2)
 
     def test_fetch_source_two_minute_test_uses_asr_before_platform(self) -> None:
         with tempfile.TemporaryDirectory() as tmp:

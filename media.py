@@ -774,7 +774,7 @@ def fetch_source(url: str, workdir: Path, settings: dict, log, transcribe_fn,
                             "raw_cue_count": len(ocr_cues),
                         }
                 if not ocr_result_usable(ocr_cues, float(meta.get("duration") or 0.0)):
-                    log("画面字幕 OCR 结果太少或不可靠，改用语音识别。")
+                    log("画面字幕 OCR 结果不够连续，可能是画面里的网页/标题文字，改用语音识别。")
         except Exception as exc:
             log(f"画面字幕 OCR 失败（{exc}），改用语音识别。")
 

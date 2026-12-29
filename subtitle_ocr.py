@@ -49,7 +49,7 @@ _OCR_ENGINES: dict[str, object] = {}
 
 
 def ocr_result_usable(cues: list[dict] | None, duration: float) -> bool:
-    """Avoid replacing ASR with one stray watermark/overlay on a long video."""
+    """Gate OCR output so graphics/website text do not masquerade as subtitles."""
     cues = cues or []
     if not cues:
         return False
@@ -60,6 +60,29 @@ def ocr_result_usable(cues: list[dict] | None, duration: float) -> bool:
         return False
     if duration > 120 and (len(cues) < 3 or total_chars < 20):
         return False
+
+    # Real burned-in subtitles cover a substantial part of the timeline and
+    # change as the dialogue changes. Scattered lower-thirds, tickers and
+    # website footers usually leave large gaps and many short fragments.
+    if duration > 30:
+        covered = 0.0
+        durations: list[float] = []
+        for cue in cues:
+            try:
+                start = max(0.0, float(cue.get("start") or 0.0))
+                end = min(float(duration), float(cue.get("end") or 0.0))
+            except (TypeError, ValueError):
+                continue
+            if end > start:
+                covered += end - start
+                durations.append(end - start)
+        coverage = covered / max(1.0, float(duration))
+        if coverage < 0.62:
+            return False
+        if durations:
+            median_duration = sorted(durations)[len(durations) // 2]
+            if median_duration < 1.2 and coverage < 0.85:
+                return False
     return True
 
 
@@ -225,6 +248,29 @@ def _restore_latin_spaces(text: str) -> str:
         return prefix + " ".join(parts) + suffix
 
     return " ".join(fix_token(token) for token in text.split(" "))
+
+
+def _subtitle_text_likely(text: str) -> bool:
+    """Reject obvious UI/website/logo text before it becomes a subtitle cue."""
+    text = clean_ocr_text(text)
+    if not _meaningful_text(text):
+        return False
+    if re.search(r"https?://|www\.|\.(?:com|org|net|edu|gov)\b", text, re.I):
+        return False
+    if re.search(
+        r"\b(?:terms of use|privacy statement|all rights reserved|copyright|"
+        r"business continuity planning)\b",
+        text, re.I,
+    ):
+        return False
+    letters = len(re.findall(r"[A-Za-z\u3040-\u30ff\u3400-\u9fff\uac00-\ud7af]", text))
+    digits = len(re.findall(r"\d", text))
+    total = letters + digits
+    if total >= 5 and digits / total > 0.55:
+        return False
+    if letters == 0:
+        return False
+    return True
 
 
 def clean_ocr_text(text: str) -> str:
@@ -512,6 +558,10 @@ def select_subtitle_text(detections: list[dict], width: int, height: int,
             "cx": sum(part["cx"] * max(1, len(part["text"])) for part in parts) / max(
                 1, sum(max(1, len(part["text"])) for part in parts)
             ),
+            "x0": min(part["x0"] for part in parts),
+            "x1": max(part["x1"] for part in parts),
+            "y0": min(part["y0"] for part in parts),
+            "y1": max(part["y1"] for part in parts),
         })
     if not normalized_lines:
         return "", 0.0
@@ -537,9 +587,25 @@ def select_subtitle_text(detections: list[dict], width: int, height: int,
             seen_lines.add(key)
             lines_text.append(line["text"])
         text = clean_ocr_text(" ".join(lines_text))
-        if not _meaningful_text(text):
+        if not _subtitle_text_likely(text):
             continue
         if _meaningful_length(text) < 2:
+            continue
+        if len(cluster) > 4:
+            # Four visual rows can happen for long CJK dialogue; five or more
+            # rows usually means a website footer, menu or dense screen text.
+            continue
+        cluster_x0 = min(line["x0"] for line in cluster)
+        cluster_x1 = max(line["x1"] for line in cluster)
+        cluster_y0 = min(line["y0"] for line in cluster)
+        cluster_y1 = max(line["y1"] for line in cluster)
+        cluster_width = cluster_x1 - cluster_x0
+        cluster_cx = (cluster_x0 + cluster_x1) / 2.0
+        if cluster_width > width * 0.94:
+            continue
+        if abs(cluster_cx - width / 2.0) > width * 0.25:
+            continue
+        if (cluster_y1 - cluster_y0) > height * 0.85:
             continue
         score_sum = sum(line["score"] * max(1, len(line["text"])) for line in cluster)
         score = score_sum / max(1, sum(max(1, len(line["text"])) for line in cluster))
@@ -701,7 +767,7 @@ def group_ocr_samples(samples: list[tuple[float, str, float]], duration: float,
     cleaned: list[tuple[float, str, float]] = []
     for timestamp, text, score in samples:
         text = clean_ocr_text(text)
-        if not text or not _meaningful_text(text):
+        if not text or not _subtitle_text_likely(text):
             continue
         cleaned.append((float(timestamp), text, float(score or 0.0)))
     if not cleaned:
